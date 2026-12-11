@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<!--
+  Three-point detective · GEOL 360 (CSUF) · M3, LO2 · student version (practice only; nothing graded or sent anywhere)
+  Changelog
+  v0.2.2 (Dec 11, 2026) "Plane through the wells" toggle on the 3D view, in Mystery and Build cases (shows the contact through
+       the three hits inside the glass block; face labels and dip values stay hidden until the reveal in a Mystery case).
+  v0.2.1 (Dec 10, 2026) On-screen ruler (ends snap to well cross-hairs and B′); "Print this case" sheet (letter landscape,
+       1:6,000 = 1 in to 500 ft, scale-bar check); protractor can be reopened any time after the strike line is drawn.
+  v0.2 (Dec 10, 2026) Redesign (spec v2): Build mode (set the contact, drill three wells) + Mystery mode; flat surface, feet;
+       cross-hair wells; Stage 1 strike and dip with every construction step drawn on the map AND in 3D; N–S/E–W block faces
+       labeled with true/apparent dip in course format ("21° toward E on 090/90"); calculations in a closed disclosure; reveal.
+       Stages 2–3, mastery, topography, meters and printing come in v0.3–v0.5.
+  v0.1 (Dec 8, 2026) First prototype (step checker; outcrops or wells; check well; 3D reveal at the end).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three-point detective</title>
+<meta name="claude:search" content="An interactive geology practice tool for three-point problems from drill data. Students build a dipping contact in a 3D block or meet a hidden one, drill three wells, and work the strike-and-dip construction step by step while each line appears on the map and inside the 3D block. Block faces are labeled with true and apparent dip. Also called a structure-contour or three-point problem trainer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE lab notebook, calm · IDEA a drill-core block on a lab bench · PICTURE map beside a 3D block · COLOUR CSUF navy UI, Okabe–Ito geology · TYPE Public Sans · LAYOUT iPad landscape and up */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f3f5f8,#15181d);--card:light-dark(#ffffff,#1f242b);--paper:light-dark(#fbfcfd,#1a1e24);
+ --ink:light-dark(#14202e,#e8edf3);--mut:light-dark(#4f5b69,#a9b3bf);--line:light-dark(#d3d9e1,#39414c);
+ --navy:#00244E;--head:light-dark(#00244E,#cfe0f5);--blue:#0072B2;--verm:#D55E00;--yellow:#F0E442;--green:#009E73}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Public Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(14px,2vw,26px) max(2.5vw,14px)}
+h1{font-size:clamp(30px,3.6vw,42px);line-height:1.05;margin:0 0 6px;font-weight:800;color:var(--head)}
+h3{font-size:19px;margin:0 0 8px;color:var(--head)}
+h4{margin:0 0 6px;font-size:16px;color:var(--head)}
+p{max-width:80ch;margin:0 0 8px}
+.mut{color:var(--mut);font-size:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:4px">
+<h1>Three-point detective</h1>
+<p>Picture the contact underground, then find its strike and dip from three wells. <b>Build</b> your own dipping contact and drill it, or take a <b>Mystery</b> case. Work each step on paper, tell the detective which step comes next, and type your number: each correct step is drawn on the map <i>and</i> inside the block.</p>
+<div class="mut">Prototype v0.2.2 · flat surface · feet · Stage 1 (strike and dip) · designed for iPad and larger</div>
+</header>
+
+<style>
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+.tog{display:flex;flex-wrap:wrap;gap:6px}
+button{font:600 16px "Public Sans",sans-serif;min-height:44px;padding:6px 14px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true],button.primary{background:var(--navy);color:#fff;border-color:var(--navy)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) button[aria-pressed=true],:root:not([data-theme=light]) button.primary{background:#2a5a96;border-color:#2a5a96}}
+:root[data-theme=dark] button[aria-pressed=true],:root[data-theme=dark] button.primary{background:#2a5a96;border-color:#2a5a96}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input,select{font:16px "Public Sans",sans-serif;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);min-height:44px}
+.chip{font-size:15px;padding:4px 12px;border-radius:16px;border:1px solid var(--line);color:var(--mut)}
+.chip.on{border:2px solid var(--navy);color:var(--ink);font-weight:600}
+.code{font-weight:800;letter-spacing:.03em}
+</style>
+<section class="band" style="padding-top:6px;padding-bottom:6px">
+<div class="box bar">
+ <div><h4>Mode</h4><div class="tog" id="mode"><button data-m="mystery" aria-pressed="true">Mystery case</button><button data-m="build" aria-pressed="false">Build your own</button></div></div>
+ <div><h4>Stage</h4><div class="tog" id="stages"></div></div>
+ <div style="margin-left:auto"><h4>Case <span class="code" id="code">–</span></h4><div class="tog"><button class="primary" id="new">New case</button><input id="codein" placeholder="Code, e.g. TPD-M4821" aria-label="Case code" style="width:13em"><button id="open">Open</button></div></div>
+ <div class="mut" id="status" style="flex-basis:100%" aria-live="polite"></div>
+</div>
+</section>
+
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+.pane{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.pane>.hd{margin:0;padding:8px 12px;font-size:16px;font-weight:600;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#mapbox,#v3{position:relative;height:clamp(380px,40vw,600px)}
+#map{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#map.pick,#map.rul{cursor:crosshair}
+#v3{touch-action:none}
+#v3 canvas{display:block;width:100%;height:100%}
+#labs{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.flab{position:absolute;transform:translate(-50%,-50%);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:4px 9px;font-size:14px;line-height:1.35;text-align:center;white-space:nowrap}
+.flab b{font-weight:600}
+.tools{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
+.tools label{display:flex;gap:6px;align-items:center;font-size:16px}
+details{padding:6px 12px 10px;border-top:1px solid var(--line)}
+summary{cursor:pointer;color:var(--mut);font-size:16px;min-height:32px;display:flex;align-items:center}
+.calc{font-size:16px}.calc div{border-top:1px solid var(--line);padding:6px 0}
+.key{display:flex;gap:4px 16px;flex-wrap:wrap;font-size:15px;padding:8px 12px;border-top:1px solid var(--line);color:var(--mut)}
+.key i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+</style>
+<section class="band" style="padding-top:6px;padding-bottom:6px">
+<div class="stage">
+ <div class="pane">
+  <div class="hd"><span>Map (top of the block)</span><span class="mut" id="mapnote">Grid in feet · north is up</span></div>
+  <div id="mapbox"><canvas id="map" aria-label="Map of the wells and your construction"></canvas></div>
+  <div class="tools" id="mtools" hidden>
+   <button id="rul" aria-pressed="false">Ruler</button>
+   <button id="pshow" aria-pressed="false">Protractor</button><button id="pflip" hidden>Flip to the other side</button><button id="preset" hidden>Reset: center on I, 0 at north</button>
+   <button id="prt">Print this case</button>
+   <span class="mut" id="mhelp" style="flex-basis:100%"></span>
+  </div>
+ </div>
+ <div class="pane">
+  <div class="hd"><span>Underground (drag to turn, pinch or scroll to zoom) · no vertical exaggeration</span><span class="mut" id="load3"></span></div>
+  <div id="v3"><div id="labs"></div></div>
+  <div class="tools">
+   <button id="tf" aria-pressed="true">Side faces: on</button>
+   <button id="tp" aria-pressed="false" hidden>Plane through the wells: off</button>
+   <label><input type="checkbox" id="hidev"> Hide the dip values so I can try first</label>
+  </div>
+  <details id="calcbox"><summary>Show the apparent-dip calculations</summary><div class="calc" id="calc"></div></details>
+  <div class="key">
+   <span><i style="background:#E3D3AE"></i>Rock above the contact</span><span><i style="background:#0072B2"></i>The contact</span><span><i style="background:#A9B8C6"></i>Rock below</span>
+   <span><i style="background:#222;border:1px solid var(--mut)"></i>Wells</span><span><i style="background:#F0E442;border:1px solid #000"></i>Where a well hits the contact</span><span><i style="background:#D55E00"></i>Your construction</span>
+  </div>
+ </div>
+</div>
+</section>
+
+<style>
+.lower{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}
+.work{padding:12px 14px;display:grid;gap:12px}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:right}
+td{white-space:nowrap}th{font-weight:600;color:var(--mut);vertical-align:bottom;line-height:1.25}
+th:first-child,td:first-child{text-align:left}
+td.q{color:var(--mut)}
+ol.prog{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+ol.prog li{font-size:15px;padding:3px 10px;border-radius:14px;border:1px solid var(--line);color:var(--mut)}
+ol.prog li.now{border:2px solid var(--navy);color:var(--ink);font-weight:600}
+ol.prog li.done{color:var(--ink)}ol.prog li.done::before{content:"✓ ";color:var(--green);font-weight:800}
+.opts{display:grid;gap:8px}
+.opts button{text-align:left;border-radius:10px;font-weight:400;padding:10px 14px;line-height:1.4}
+.opts button.no{border:2px dashed var(--verm)}
+.form{display:grid;gap:10px}
+.form label,.ctl label{display:grid;grid-template-columns:minmax(0,1fr) 10em;align-items:center;gap:10px;font-weight:600}
+.ctl{display:grid;gap:10px}
+.ctl .rng{display:grid;grid-template-columns:9em minmax(0,1fr) 5.5em;align-items:center;gap:10px;font-weight:600}
+input[type=range]{width:100%;min-height:36px;accent-color:var(--navy);padding:0;border:0;background:none}
+.fb{border-radius:8px;padding:10px 12px;border:2px solid transparent}
+.fb:empty{display:none}
+.fb.ok{border-color:var(--green);background:light-dark(#e9f7f2,#16302a)}
+.fb.no{border-color:var(--verm);border-style:dashed;background:light-dark(#fff4ec,#33241a)}
+.fb.hint{border-color:var(--blue);background:light-dark(#eaf3fa,#16283a)}
+.fb ul{margin:4px 0 0;padding-left:20px}.fb b{font-weight:800}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+<section class="band" style="padding-top:6px">
+<div class="lower">
+ <div class="pane"><div class="hd"><span id="cardtitle">Steps</span><span class="mut" id="cardnote"></span></div><div class="work" id="card"></div></div>
+ <div class="pane"><div class="hd"><span>Well data</span><span class="mut" id="surf"></span></div><div class="work"><div class="tbl" id="data"></div><ol class="prog" id="prog" aria-label="Steps"></ol></div></div>
+</div>
+</section>
+
+<style>
+#sheet{display:none}
+@media print{
+ @page{size:letter landscape;margin:0.35in}
+ body{background:#fff!important}
+ body>*:not(#sheet){display:none!important}
+ #sheet{display:grid!important;grid-template-columns:8.6in 1.55in;gap:0 0.12in;font:9.5pt/1.35 "Public Sans",Arial,sans-serif;color:#000}
+ #sheet svg{display:block}
+ #sheet h2{font-size:13pt;margin:0 0 4pt}
+ #sheet .ln{border-bottom:1px solid #000;height:18pt;margin:2pt 0 8pt}
+ #sheet .wl{grid-column:1/-1;font-size:9.5pt;margin-top:2pt}
+}
+</style>
+<div id="sheet" aria-hidden="true"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script id="core">
+
+var TPD=(function(){
+const W=4000,H=3000,RBF=900;
+const R=d=>d*Math.PI/180, DG=r=>r*180/Math.PI;
+const mod=(a,m)=>((a%m)+m)%m;
+function rng(seed){let a=seed>>>0;return function(){a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}}
+function ground(c,x,y){
+  let z=c.g0+c.ga*Math.sin(x/c.gl1+c.gp1)*Math.cos(y/c.gl2+c.gp2)+c.gs*((x-W/2)*Math.sin(R(c.gaz))+(y-H/2)*Math.cos(R(c.gaz)))/1000;
+  if(c.rbf)for(const k of c.rbf)z+=k.w*Math.exp(-((x-k.x)**2+(y-k.y)**2)/(RBF*RBF));
+  return z}
+function det3(m){return m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0])}
+function solve3(A,b){const d=det3(A);return [0,1,2].map(i=>det3(A.map((r,k)=>r.map((v,j)=>j===i?b[k]:v)))/d)}
+function planeFrom3(P){const[p,q,r]=P;const ux=q[0]-p[0],uy=q[1]-p[1],uz=q[2]-p[2],vx=r[0]-p[0],vy=r[1]-p[1],vz=r[2]-p[2];
+  const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const b=-nx/nz,c=-ny/nz;return{a:p[2]-b*p[0]-c*p[1],b,c}}
+const zAt=(pl,x,y)=>pl.a+pl.b*x+pl.c*y;
+function planeFromAtt(x0,y0,z0,dip,dd){const t=Math.tan(R(dip)),b=-t*Math.sin(R(dd)),c=-t*Math.cos(R(dd));return{a:z0-b*x0-c*y0,b,c}}
+function attitude(pl){const g=Math.hypot(pl.b,pl.c),dd=mod(DG(Math.atan2(-pl.b,-pl.c)),360);return{dip:DG(Math.atan(g)),dd,strike:mod(dd-90,180)}}
+function quad(dd){dd=mod(dd,360);for(const[az,l]of[[0,'N'],[90,'E'],[180,'S'],[270,'W'],[360,'N']])if(Math.abs(dd-az)<0.5)return l;return dd<90?'NE':dd<180?'SE':dd<270?'SW':'NW'}
+const QAZ={N:0,NE:45,E:90,SE:135,S:180,SW:225,W:270,NW:315};
+const adiff=(a,b)=>{const d=mod(a-b,360);return d>180?360-d:d};
+const adiff180=(a,b)=>{const d=mod(a-b,180);return d>90?180-d:d};
+function fmtAtt(s,dip,dd){const S=Math.round(mod(s,180))%180;return String(S).padStart(3,'0')+'/'+String(Math.round(dip)).padStart(2,'0')+' '+quad(dd)}
+const elevOf=(c,p)=>c.type==='wells'?p.collar-p.depth:p.z;
+function ddFromStrike(strike,q){const a=mod(strike+90,360),b=mod(strike+270,360);return adiff(a,QAZ[q])<=adiff(b,QAZ[q])?a:b}
+
+/* ---- answers for a case ---- */
+function solve(c){
+  const P=c.pts.map(p=>[p.x,p.y,elevOf(c,p)]);
+  const order=[0,1,2].sort((i,j)=>P[j][2]-P[i][2]);const[h,m,l]=order;const Hp=P[h],Mp=P[m],Lp=P[l];
+  const LHL=Math.hypot(Lp[0]-Hp[0],Lp[1]-Hp[1]);
+  const f=(Hp[2]-Mp[2])/(Hp[2]-Lp[2]);
+  const Bp=[Hp[0]+f*(Lp[0]-Hp[0]),Hp[1]+f*(Lp[1]-Hp[1])];
+  const strike=mod(DG(Math.atan2(Bp[0]-Mp[0],Bp[1]-Mp[1])),180);
+  const u=[Math.sin(R(strike)),Math.cos(R(strike))];
+  const perp=Q=>{const dx=Q[0]-Mp[0],dy=Q[1]-Mp[1],t=dx*u[0]+dy*u[1];return{h:Math.abs(dx*u[1]-dy*u[0]),foot:[Mp[0]+t*u[0],Mp[1]+t*u[1]]}};
+  const pl=planeFrom3(P),att=attitude(pl),pL=perp(Lp),pH=perp(Hp);
+  const hzD=c.D?zAt(pl,c.D.x,c.D.y):NaN;
+  return{P,elev:P.map(p=>p[2]),h,m,l,LHL,f,dBp:f*LHL,dBpFromL:(1-f)*LHL,Bp,strike,dip:att.dip,dd:att.dd,quad:quad(att.dd),
+    hL:pL.h,footL:pL.foot,hH:pH.h,footH:pH.foot,dzL:Mp[2]-Lp[2],dzH:Hp[2]-Mp[2],
+    app:DG(Math.atan((Hp[2]-Lp[2])/LHL)),distML:Math.hypot(Lp[0]-Mp[0],Lp[1]-Mp[1]),distMH:Math.hypot(Hp[0]-Mp[0],Hp[1]-Mp[1]),
+    azHL:mod(DG(Math.atan2(Lp[0]-Hp[0],Lp[1]-Hp[1])),180),pl,hzD,depthD:c.D?c.D.collar-hzD:NaN,attitude:fmtAtt(strike,att.dip,att.dd)}}
+
+/* ---- case generator (seeded, so a code reproduces the case) ---- */
+function goodTri(xy){
+  for(let i=0;i<3;i++)for(let j=i+1;j<3;j++)if(Math.hypot(xy[i][0]-xy[j][0],xy[i][1]-xy[j][1])<1200)return false;
+  for(let i=0;i<3;i++){const a=xy[i],b=xy[(i+1)%3],c=xy[(i+2)%3];
+    const v1=[b[0]-a[0],b[1]-a[1]],v2=[c[0]-a[0],c[1]-a[1]];
+    // angle from cross and dot products (no acos rounding: collinear points give 0°)
+    const ang=DG(Math.atan2(Math.abs(v1[0]*v2[1]-v1[1]*v2[0]),v1[0]*v2[0]+v1[1]*v2[1]));if(!(ang>=25))return false}
+  return true}
+function codeFor(type,seed){return 'TPD-'+(type==='wells'?'W':'O')+seed}
+function parseCode(s){const m=String(s).trim().toUpperCase().match(/^(?:TPD-?)?([WO])(\d{3,6})$/);return m?{type:m[1]==='W'?'wells':'outcrops',seed:+m[2]}:null}
+function makeCase(type,seed){
+  const r=rng(seed*7919+(type==='wells'?1:2)),u=(a,b)=>a+(b-a)*r(),ri=(a,b)=>Math.floor(u(a,b+1)),r10=v=>Math.round(v/10)*10;
+  for(let k=0;k<50000;k++){
+    const c={type,seed,code:codeFor(type,seed),W,H,g0:ri(1200,2800),ga:u(30,120),gl1:u(450,900),gl2:u(450,900),gp1:u(0,6.28),gp2:u(0,6.28),gs:u(0,40),gaz:u(0,360)};
+    const dd=ri(0,359),dip=ri(5,32);
+    const xy=[0,1,2].map(()=>[r10(u(400,3600)),r10(u(400,2600))]);
+    if(!goodTri(xy))continue;
+    const w1=u(.15,.7),w2=u(.15,.7),w3=1-w1-w2;if(w3<.15)continue;
+    const Dxy=[r10(w1*xy[0][0]+w2*xy[1][0]+w3*xy[2][0]),r10(w1*xy[0][1]+w2*xy[1][1]+w3*xy[2][1])];
+    const cx=(xy[0][0]+xy[1][0]+xy[2][0])/3,cy=(xy[0][1]+xy[1][1]+xy[2][1])/3;
+    const z0=type==='wells'?ground(c,cx,cy)-u(300,1000):ground(c,cx,cy)+u(-60,60);
+    const pl0=planeFromAtt(cx,cy,z0,dip,dd);
+    let pts;
+    if(type==='wells'){
+      pts=xy.map(([x,y],i)=>{const collar=Math.round(ground(c,x,y)),hz=Math.round(zAt(pl0,x,y));return{name:'ABC'[i],x,y,collar,depth:collar-hz}});
+      if(pts.some(p=>p.depth<80||p.depth>1800))continue;
+    }else{
+      pts=xy.map(([x,y],i)=>({name:'ABC'[i],x,y,z:Math.round(zAt(pl0,x,y))}));
+      if(pts.some(p=>p.z<100))continue;
+      const res=pts.map(p=>p.z-ground(c,p.x,p.y));
+      const K=pts.map(p=>pts.map(q=>Math.exp(-((p.x-q.x)**2+(p.y-q.y)**2)/(RBF*RBF))));
+      const wv=solve3(K,res);c.rbf=pts.map((p,i)=>({x:p.x,y:p.y,w:wv[i]}));
+    }
+    c.pts=pts;
+    const E=pts.map(p=>elevOf(c,p)),s=[...E].sort((a,b)=>b-a);
+    if(s[0]-s[1]<25||s[1]-s[2]<25||s[0]-s[2]<80)continue;
+    const f=(s[0]-s[1])/(s[0]-s[2]);if(f<.2||f>.8)continue;
+    c.D={name:'D',x:Dxy[0],y:Dxy[1],collar:Math.round(ground(c,Dxy[0],Dxy[1]))};
+    const A=solve(c);
+    if(!isFinite(A.dip)||A.dip<4||A.dip>40||A.depthD<60||A.depthD>2200)continue;
+    // the elevation at D must not fall inside the window accepted as a correct depth (else "elevation instead of depth" would pass)
+    if(Math.abs(A.hzD-A.depthD)<400)continue;
+    // D should sit well off the strike line through the intermediate point, so the prediction tests the dip
+    const u2=[Math.sin(R(A.strike)),Math.cos(R(A.strike))],Mp=A.P[A.m];
+    if(Math.abs((c.D.x-Mp[0])*u2[1]-(c.D.y-Mp[1])*u2[0])<300)continue;
+    c.D.depth=Math.round(A.depthD);
+    return c;
+  }
+  return null}
+
+/* ---- checks: return {ok, msgs[], note} ; feedback names the mistake, never the answer ---- */
+const num=v=>{if(typeof v==='number')return v;const s=String(v).replace(/,/g,'').trim();return s===''?NaN:+s};
+function checkElev(c,A,vals){
+  const msgs=[];let ok=true;
+  c.pts.forEach((p,i)=>{const v=num(vals[i]);
+    if(!isFinite(v)){ok=false;msgs.push(`Well ${p.name}: enter a number.`);return}
+    if(Math.abs(v-A.elev[i])<=1)return;ok=false;
+    if(Math.abs(v-p.depth)<=1)msgs.push(`Well ${p.name}: that is the logged depth, measured down from the collar. You need the elevation of the horizon (height above sea level).`);
+    else if(Math.abs(v-(p.collar+p.depth))<=1)msgs.push(`Well ${p.name}: you added the depth. The horizon is below the collar, so its elevation is lower than the collar elevation.`);
+    else msgs.push(`Well ${p.name}: check the subtraction (collar elevation − depth).`)});
+  return{ok,msgs}}
+function checkRank(c,A,sel){
+  if(sel.some(v=>v===''||v==null))return{ok:false,msgs:['Choose a point for each box.']};
+  if(new Set(sel).size<3)return{ok:false,msgs:['Use each point once: one highest, one intermediate, one lowest.']};
+  {const E=A.elev;if(E[sel[0]]>=E[sel[1]]&&E[sel[1]]>=E[sel[2]])return{ok:true,msgs:[]}}
+  if(c.type==='wells'){const byDepth=[0,1,2].sort((i,j)=>c.pts[i].depth-c.pts[j].depth);
+    if(sel[0]===byDepth[0]&&sel[1]===byDepth[1]&&sel[2]===byDepth[2])return{ok:false,msgs:['You ranked the wells by depth. The shallowest hit is not always the highest point on the horizon, because the collars are at different elevations. Rank by horizon elevation.']}}
+  if(sel[0]===A.l&&sel[2]===A.h)return{ok:false,msgs:['Highest and lowest are swapped.']};
+  return{ok:false,msgs:['Compare the horizon elevations in the table again: highest = largest elevation.']}}
+function checkBp(A,v){
+  v=num(v);if(!isFinite(v))return{ok:false,msgs:['Enter a distance in feet.']};
+  const tol=0.03*A.LHL;
+  if(Math.abs(v-A.dBp)<=tol)return{ok:true,msgs:[]};
+  if(v>0&&v<1)return{ok:false,msgs:['That looks like the fraction of the line. Multiply it by the length of the highest–lowest line to get feet.']};
+  if(Math.abs(v-A.dBpFromL)<=tol)return{ok:false,msgs:['That distance is measured from the lowest point. The box asks for the distance from the highest point.']};
+  if(Math.abs(v-A.LHL/2)<=tol)return{ok:false,msgs:['That is the midpoint. The midpoint has the average elevation of the two ends, which equals the intermediate elevation only by chance. Use proportions.']};
+  if(Math.abs(v-A.LHL)<=tol)return{ok:false,msgs:['That is the length of the whole highest–lowest line. B′ is only part of the way along it.']};
+  return{ok:false,msgs:['Not yet. Check the fraction of the line (elevation drop to B′ ÷ total drop) and the line length.']}}
+function checkStrike(A,v){
+  v=num(v);if(!isFinite(v))return{ok:false,msgs:['Enter the strike azimuth in degrees.']};
+  if(v<0||v>360)return{ok:false,msgs:['Azimuths run from 000 to 360.']};
+  const n=mod(v,180);
+  if(adiff180(n,A.strike)<=3)return{ok:true,msgs:[],note:v>=180?'Your reading is the other end of the same line. Course notation reports strike ≤ 180°: subtract 180.':''};
+  if(adiff180(n,180-A.strike)<=3)return{ok:false,msgs:['You read the wrong scale (or counted counterclockwise). Use the scale that reads 0 at north and increases clockwise.']};
+  if(adiff180(n,90-A.strike)<=3)return{ok:false,msgs:['You measured counterclockwise from east, like a math angle. Azimuths start at north (000) and go clockwise.']};
+  if(adiff180(n,A.strike+90)<=3)return{ok:false,msgs:['Your angle is 90° off: did you measure a line perpendicular to the strike line, or start from east instead of north?']};
+  if(adiff180(n,A.azHL)<=3)return{ok:false,msgs:['That is the direction of the highest–lowest line, not the strike line.']};
+  return{ok:false,msgs:['Put the protractor center on the strike line, with the straight edge north–south and 0 at north, then read where the strike line crosses the scale.']}}
+function checkDip(A,h,dip,q){
+  h=num(h);dip=num(dip);const msgs=[];let hok=false,dok=false,qok=false,note='';
+  if(!isFinite(h))msgs.push('h: enter a distance in feet.');
+  else{const tol=0.03*Math.max(A.hL,A.hH);
+    if(Math.abs(h-A.hL)<=tol||Math.abs(h-A.hH)<=tol)hok=true;
+    else if(Math.abs(h-A.distML)<=tol||Math.abs(h-A.distMH)<=tol)msgs.push('h: that is the straight distance between two points. h is measured at right angles to the strike line.');
+    else if(Math.abs(h-A.LHL)<=tol)msgs.push('h: that is the length of the highest–lowest line. h runs from the strike line to the lowest point, at right angles to strike.');
+    else msgs.push('h: measure from the strike line to the lowest point (or the highest), at right angles to the strike line.')}
+  if(!isFinite(dip))msgs.push('Dip: enter an angle in degrees.');
+  else if(Math.abs(dip-A.dip)<=3)dok=true;
+  else if(Math.abs(dip-A.app)<=2)msgs.push('Dip: that is the apparent dip along the highest–lowest line. True dip is measured perpendicular to strike, where the surface is steepest.');
+  else if(Math.abs(dip-(90-A.dip))<=3)msgs.push('Dip: you have the complement. tan(dip) = Δz ÷ h, not h ÷ Δz.');
+  else if(Math.abs(dip-R(A.dip))<0.03)msgs.push('Dip: that looks like radians. Set your calculator to degrees.');
+  else if(dip<=0||dip>=90)msgs.push('Dip: a dip is between 0° and 90°.');
+  else msgs.push('Dip: check Δz (elevation difference between the strike line and the point you measured h to) and tan⁻¹(Δz ÷ h).');
+  if(!q)msgs.push('Dip direction: choose one.');
+  else if(adiff(QAZ[q],A.dd)<=50){qok=true;if(q!==A.quad)note=`Dip direction accepted. Course notation names the quadrant (NE, SE, SW, NW) unless the dip is due N, E, S or W, so write ${A.quad}.`}
+  else if(adiff(QAZ[q],A.dd+180)<=50)msgs.push('Dip direction: your arrow points toward the higher points. A surface dips down, toward the lowest point’s side of the strike line.');
+  else msgs.push('Dip direction: it is perpendicular to strike, on the side of the lower points.');
+  return{ok:hok&&dok&&qok,msgs,note,parts:{hok,dok,qok}}}
+function predictDepth(c,A,strike,dip,q){
+  const dd=ddFromStrike(strike,q),Mp=A.P[A.m],t=Math.tan(R(dip));
+  const z=Mp[2]-t*((c.D.x-Mp[0])*Math.sin(R(dd))+(c.D.y-Mp[1])*Math.cos(R(dd)));return c.D.collar-z}
+function checkPredict(c,A,v,stu){
+  v=num(v);if(!isFinite(v))return{ok:false,msgs:['Enter a depth in feet.']};
+  const Mp=A.P[A.m];let lo=Infinity,hi=-Infinity;
+  for(const ds of[-3,0,3])for(const dp of[-3,0,3]){const dd=A.dd+ds,t=Math.tan(R(Math.max(0.5,A.dip+dp)));
+    const z=Mp[2]-t*((c.D.x-Mp[0])*Math.sin(R(dd))+(c.D.y-Mp[1])*Math.cos(R(dd)));const d=c.D.collar-z;lo=Math.min(lo,d);hi=Math.max(hi,d)}
+  const own=stu&&isFinite(stu.strike)?predictDepth(c,A,stu.strike,stu.dip,stu.q):NaN;
+  if((v>=lo-3&&v<=hi+3)||(isFinite(own)&&Math.abs(v-own)<=Math.max(5,0.03*Math.abs(own))))return{ok:true,msgs:[],own,lo,hi};
+  if(Math.abs(v-A.hzD)<=5)return{ok:false,msgs:['That is the elevation of the horizon at D. The question asks for the depth below the collar: collar − elevation.']};
+  if(c.type==='wells'){const avg=c.pts.reduce((s,p)=>s+p.depth,0)/3;if(Math.abs(v-avg)<=5)return{ok:false,msgs:['Averaging the three depths ignores where D is relative to strike and the collar elevations. Use your plane.']};
+    if(c.pts.some(p=>Math.abs(v-p.depth)<=3))return{ok:false,msgs:['That is the depth in one of the other wells. The surface rises or falls between wells: use your strike and dip.']}}
+  if(isFinite(own)){const zOwn=c.D.collar-own,wrongSide=c.D.collar-(2*Mp[2]-zOwn);if(Math.abs(v-wrongSide)<=Math.max(5,0.03*Math.abs(wrongSide)))
+    return{ok:false,msgs:['Right distance, wrong direction: you moved the horizon up where it goes down (or down where it goes up). Is D on the dip side of your strike line?']}}
+  return{ok:false,msgs:['Not yet. Measure d from D to your strike line at right angles, then Δz = d × tan(dip).']}}
+
+/* ---------- v0.2 additions ---------- */
+const BLOCK_D=2000;
+function minAngle(xy){let m=180;for(let i=0;i<3;i++){const a=xy[i],b=xy[(i+1)%3],c=xy[(i+2)%3];
+  const v1=[b[0]-a[0],b[1]-a[1]],v2=[c[0]-a[0],c[1]-a[1]];m=Math.min(m,DG(Math.atan2(Math.abs(v1[0]*v2[1]-v1[1]*v2[0]),v1[0]*v2[0]+v1[1]*v2[1])))}return m}
+const flatGround=Z0=>({g0:Z0,ga:0,gl1:1,gl2:1,gp1:0,gp2:0,gs:0,gaz:0});
+// Mystery case: flat surface, feet (v0.2). Seeded: the code TPD-M#### reproduces it.
+function makeFlatCase(seed){
+  const r=rng(seed*7919+3),u=(a,b)=>a+(b-a)*r(),ri=(a,b)=>Math.floor(u(a,b+1)),r10=v=>Math.round(v/10)*10;
+  for(let k=0;k<50000;k++){
+    const Z0=r10(u(800,3200)),nsAtt=r()<.5?'000/90':'180/90';
+    const c=Object.assign({type:'wells',mode:'mystery',seed,code:'TPD-M'+seed,W,H,Z0,blockD:BLOCK_D,flat:true,units:'ft',nsAtt},flatGround(Z0));
+    const dd=ri(0,359),dip=ri(5,32);
+    const xy=[0,1,2].map(()=>[r10(u(400,3600)),r10(u(400,2600))]);
+    if(!goodTri(xy))continue;
+    const cx=(xy[0][0]+xy[1][0]+xy[2][0])/3,cy=(xy[0][1]+xy[1][1]+xy[2][1])/3;
+    const pl0=planeFromAtt(cx,cy,Z0-u(300,1200),dip,dd);
+    const pts=xy.map(([x,y],i)=>{const z=Math.round(zAt(pl0,x,y));return{name:'ABC'[i],x,y,collar:Z0,depth:Z0-z}});
+    if(pts.some(p=>p.depth<80||p.depth>BLOCK_D-200))continue;
+    const E=pts.map(p=>p.collar-p.depth),s=[...E].sort((a,b)=>b-a);
+    if(s[0]-s[1]<25||s[1]-s[2]<25||s[0]-s[2]<80)continue;
+    const f=(s[0]-s[1])/(s[0]-s[2]);if(f<.2||f>.8)continue;
+    c.pts=pts;const A=solve(c);
+    if(!isFinite(A.dip)||A.dip<4||A.dip>40)continue;
+    return c}
+  return null}
+function parseMystery(s){const m=String(s).trim().toUpperCase().match(/^(?:TPD-?)?M(\d{3,6})$/);return m?+m[1]:null}
+// Build mode: the student's plane, set by strike/dip/quadrant and its elevation under the benchmark (map center)
+function buildPlane(strike,dip,q,zB){return planeFromAtt(W/2,H/2,zB,dip,ddFromStrike(strike,q))}
+function siteCheck(Z0,blockD,pl,sites,x,y){
+  if(x<0||x>W||y<0||y>H)return{ok:false,msg:'Drill inside the map area.'};
+  const depth=Z0-zAt(pl,x,y);
+  if(depth<50)return{ok:false,msg:'The contact is above the ground here (or right at it). A well here would never hit the contact. Drill where it is buried.'};
+  if(depth>blockD-100)return{ok:false,msg:'The contact is below the bottom of the block here. Drill where it is shallower.'};
+  for(const s of sites)if(Math.hypot(s.x-x,s.y-y)<0.15*W)return{ok:false,msg:'Too close to well '+s.name+'. Wells closer than '+Math.round(0.15*W).toLocaleString('en-US')+' ft give a poor construction: spread them out.'};
+  if(sites.length===2&&minAngle([[sites[0].x,sites[0].y],[sites[1].x,sites[1].y],[x,y]])<15)
+    return{ok:false,msg:'These three wells are nearly in a line. Three points in a line do not fix a plane: move this one off the line.'};
+  let note='';const z=Math.round(zAt(pl,x,y));
+  for(const s of sites)if(Math.round(zAt(pl,s.x,s.y))===z)note='This well hits the contact at the same elevation as well '+s.name+': these two give you the strike directly.';
+  return{ok:true,msg:'',note,depth:Math.round(depth)}}
+function makeBuildCase(p,sites,Z0,nsAtt){
+  const pl=buildPlane(p.strike,p.dip,p.q,p.zB);
+  const c=Object.assign({type:'wells',mode:'build',code:'Your case',W,H,Z0,blockD:BLOCK_D,flat:true,units:'ft',nsAtt,plane:Object.assign({},p)},flatGround(Z0));
+  c.pts=sites.map((s,i)=>({name:'ABC'[i],x:s.x,y:s.y,collar:Z0,depth:Math.round(Z0-zAt(pl,s.x,s.y))}));
+  return c}
+// What a vertical block face shows. phi = azimuth of the face's outward normal (0 = north face).
+function faceInfo(strike,dip,dd,phi,nsAtt){
+  const trend=mod(phi+90,180);let beta=Math.abs(mod(trend-strike,180));if(beta>90)beta=180-beta;
+  const a=DG(Math.atan(Math.tan(R(dip))*Math.sin(R(beta))));
+  const toward=[phi+90,phi-90].find(e=>adiff(e,dd)<90);
+  const att=Math.round(trend)%180===0?nsAtt:'090/90';
+  const card=az=>['N','E','S','W'][Math.round(mod(az,360)/90)%4];
+  const kind=a<0.5?'flat':Math.abs(a-dip)<0.5?'true':'apparent';
+  const text=kind==='flat'?'0° on '+att:Math.round(a)+'° toward '+card(toward)+' on '+att;
+  return{trend,beta,alpha:a,toward:toward===undefined?null:card(toward),att,kind,text}}
+
+return{BLOCK_D,minAngle,makeFlatCase,parseMystery,buildPlane,siteCheck,makeBuildCase,faceInfo,goodTri,W,H,R,DG,mod,rng,ground,planeFrom3,planeFromAtt,zAt,attitude,quad,QAZ,adiff,adiff180,fmtAtt,elevOf,ddFromStrike,solve,makeCase,codeFor,parseCode,
+  checkElev,checkRank,checkBp,checkStrike,checkDip,checkPredict,predictDepth,num}
+})();
+if(typeof module!=='undefined')module.exports=TPD;
+
+</script>
+<script>
+(function(){
+if(typeof document==='undefined')return;
+const T=TPD,$=s=>document.querySelector(s),W=T.W,H=T.H;
+const fmt=n=>Math.round(n).toLocaleString('en-US'),p3=v=>String(Math.round(T.mod(v,180))%180).padStart(3,'0');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const UNLOCK=new URLSearchParams(location.search).get('unlock')==='all';
+const HZ='top of the Kettle Sandstone';
+const SEQ=['elev','rank','bprime','strike','proto','dip'];
+const LABEL={elev:'Elevations',rank:'Rank',bprime:'B′',strike:'Strike line',proto:'Read strike',dip:'Dip'};
+const OPT={
+ elev:{title:'Convert depths to elevations',c:'Turn each logged depth into the elevation of the contact: collar elevation − depth.',
+  w:[['Use the logged depths as the elevations of the contact.','Depth is measured down from the collar, not up from sea level. Two wells with the same depth can hit the contact at very different elevations.'],
+     ['Rank the wells by their depths: highest, intermediate, lowest.','Close: you will rank the wells, but by the elevation of the contact, not by depth. What do you need first?'],
+     ['Draw the strike line between the two deepest wells.','A strike line joins points at the same elevation. You do not know any elevations yet.']],
+  hint:'Elevation of the contact = collar elevation − depth to the contact. A collar at 1,500 ft and a depth of 400 ft put the contact at 1,100 ft. In the 3D view, each well stops where it hits the contact.'},
+ rank:{title:'Rank the wells',c:'Rank the three wells by the elevation of the contact: highest (H), intermediate (I), lowest (L).',
+  w:[['Join the two closest wells: that line is the strike.','Distance on the map says nothing about elevation. A strike line joins two points at the same elevation.'],
+     ['Measure the dip from the highest well to the lowest well.','That gives an apparent dip along that line, not the true dip. First sort out which well is which.'],
+     ['Draw the strike line through the intermediate well.','Not yet: you need to know which well is intermediate, and a second point at the same elevation.']],
+  hint:'Rank by the elevation of the contact (the column you just filled in), not by depth and not by position on the map. Look at the yellow balls in the 3D view: which is highest?'},
+ bprime:{title:'Find B′',c:'Join the highest and lowest wells; find B′ on that line, where the contact is at the intermediate elevation.',
+  w:[['Join the intermediate and highest wells: that line is the strike line.','Those two points are at different elevations, so the line between them is not horizontal. It cannot be a strike line.'],
+     ['Find the midpoint of the highest–lowest line.','The midpoint has the average elevation of the two ends. That equals the intermediate elevation only by chance. Use proportions.'],
+     ['Draw the strike line through the intermediate well.','Not yet. A strike line needs two points at the same elevation, and you have only one so far. Where is the second?']],
+  hint:'In 3D, the highest–lowest line runs downhill through the ground, and the contact gets lower evenly along it. B′ is (z H − z I) ÷ (z H − z L) of the way from H. Multiply that fraction by the length of the line: measure it with the ruler (from H\u2019s cross-hair to L\u2019s), or use √(ΔE² + ΔN²).'},
+ strike:{title:'Draw the strike line',c:'Draw the strike line through the intermediate well and B′.',
+  w:[['Draw the strike line through the highest and lowest wells.','Those two points are at different elevations, so their line is not horizontal.'],
+     ['Draw the strike line at right angles to the highest–lowest line.','Strike has no fixed angle to the highest–lowest line. It passes through two points at the same elevation.'],
+     ['Draw the dip line from the lowest well.','Not yet. Dip is measured perpendicular to strike, so the strike line comes first.']]},
+ proto:{title:'Read the strike',c:'Measure the azimuth of the strike line: clockwise from north, with a protractor.',
+  w:[['Measure the angle between the strike line and the highest–lowest line.','That angle depends on where the wells happen to be. Strike is an azimuth, measured from north.'],
+     ['Measure the angle of the strike line from the east–west grid line.','Azimuths start at north (000) and go clockwise.'],
+     ['Calculate the dip next.','First record the strike: you need its direction to draw the dip line.']],
+  hint:'Put the protractor center on the strike line (the cross-hair of well I is a good spot), the straight edge north–south and 0 at north. Read where the strike line crosses the scale that increases clockwise from north. Report it as 000–180.'},
+ dip:{title:'Find the dip',c:'Draw a line at right angles to strike from the strike line to the lowest well; measure h; dip = tan⁻¹(Δz ÷ h).',
+  w:[['Dip = tan⁻¹(Δz ÷ length of the highest–lowest line).','That is the apparent dip along the highest–lowest line (the sloping line in the 3D view). True dip is measured perpendicular to strike, where the contact is steepest.'],
+     ['Dip = the angle between the strike line and the highest–lowest line.','That is an angle on the map, in the horizontal plane. Dip is a vertical angle: it needs an elevation difference.'],
+     ['The contact dips toward the highest well.','A contact dips down, toward lower elevations.']],
+  hint:'h = distance from the strike line to the lowest well, at right angles to strike (put one end of the ruler on L\u2019s cross-hair and swing the other to the strike line until the distance is shortest: that is the right angle). Δz = elevation of I − elevation of L. Dip = tan⁻¹(Δz ÷ h). The contact dips toward the lowest well’s side of the strike line.'}
+};
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const randSeed=()=>1000+Math.floor(Math.random()*9000);
+
+/* ---------- state ---------- */
+const st={mode:'mystery',phase:'solve',c:null,A:null,i:0,sub:'choose',wrong:0,tot:0,assisted:false,stu:{},opts:[],fb:null,
+  revealed:false,showPlane:false,faces:true,hideVals:false,proto:{on:false,show:true,x:0,y:0,rot:0},ruler:{on:false,a:null,b:null},
+  b:{strike:50,dip:20,q:'SE',zB:1400,Z0:2000,sites:[],msg:null,nsAtt:'000/90'}};
+let stats={solved:0,clean:0,streak:0};
+try{stats=Object.assign(stats,JSON.parse(localStorage.getItem('tpd-stats')||'{}'))}catch(e){}
+const saveStats=()=>{try{localStorage.setItem('tpd-stats',JSON.stringify(stats))}catch(e){}};
+const quadOpts=s=>[T.quad(T.mod(s+90,360)),T.quad(T.mod(s+270,360))];
+
+function startMystery(seed){
+  const c=T.makeFlatCase(seed);if(!c){setStatus('Could not make that case.');return}
+  st.mode='mystery';st.phase='solve';beginSolve(c);
+}
+function startBuild(){
+  st.mode='build';st.phase='setup';st.c=null;st.A=null;st.revealed=false;st.showPlane=false;st.fb=null;
+  st.b.sites=[];st.b.msg=null;st.b.nsAtt=Math.random()<.5?'000/90':'180/90';st.proto.on=false;render();
+}
+function beginSolve(c){
+  Object.assign(st,{c,A:T.solve(c),i:0,sub:'choose',wrong:0,tot:0,assisted:false,stu:{},fb:null,revealed:false,showPlane:false,printMsg:''});
+  st.proto={on:false,show:true,x:0,y:0,rot:0};st.ruler={on:false,a:null,b:null};st.opts=makeOpts();render();
+}
+function makeOpts(){const o=OPT[SEQ[st.i]];return shuffle([{t:o.c,ok:true},...o.w.map(([t,f])=>({t,f,ok:false}))])}
+function setStatus(s){$('#status').textContent=s}
+const stepDone=id=>{if(!st.c||st.phase==='setup')return false;const k=SEQ.indexOf(id);return k<st.i||(k===st.i&&st.sub==='done')||st.i>=SEQ.length};
+
+/* the plane being shown: Build setup = the student's settings; otherwise the case's contact */
+function bPlane(){const b=st.b;return T.buildPlane(b.strike,b.dip,b.q,b.zB)}
+function shownAttitude(){
+  if(st.phase==='setup'){const b=st.b;return{strike:b.strike,dip:b.dip,dd:T.ddFromStrike(b.strike,b.q),pl:bPlane(),Z0:b.Z0}}
+  if(st.c.mode==='build'){const p=st.c.plane;return{strike:p.strike,dip:p.dip,dd:T.ddFromStrike(p.strike,p.q),pl:T.buildPlane(p.strike,p.dip,p.q,p.zB),Z0:st.c.Z0}}
+  return{strike:st.A.strike,dip:st.A.dip,dd:st.A.dd,pl:st.A.pl,Z0:st.c.Z0}}
+const planeVisible=()=>st.phase==='setup'||st.revealed||(st.c&&st.c.mode==='build'&&st.showPlane);
+const Z0now=()=>st.phase==='setup'?st.b.Z0:st.c.Z0;
+const nsNow=()=>st.phase==='setup'?st.b.nsAtt:st.c.nsAtt;
+
+/* ---------- render ---------- */
+function render(){renderTop();renderCard();renderData();drawMap();update3D();renderCalc();
+  renderTools();$('#map').classList.toggle('pick',st.phase==='setup');
+  $('#tp').hidden=!(st.c&&st.phase!=='setup'&&!st.revealed);$('#tp').setAttribute('aria-pressed',st.showPlane);$('#tp').textContent='Plane through the wells: '+(st.showPlane?'on':'off');
+  $('#tf').textContent='Side faces: '+(st.faces?'on':'off');$('#tf').setAttribute('aria-pressed',st.faces)}
+function renderTools(){
+  const solving=st.phase!=='setup';$('#mtools').hidden=!solving;if(!solving)return;
+  const pOn=st.proto.on&&st.proto.show,canP=stepDone('strike')||st.proto.on;
+  $('#rul').setAttribute('aria-pressed',st.ruler.on);$('#pshow').setAttribute('aria-pressed',pOn);$('#pshow').disabled=!canP;
+  $('#pshow').title=canP?'':'Available once the strike line is drawn';
+  $('#pflip').hidden=!pOn;$('#preset').hidden=!pOn;$('#map').classList.toggle('rul',st.ruler.on);
+  $('#mhelp').textContent=st.printMsg||(st.ruler.on?'Ruler: drag on the map to measure a distance. The ends snap to the well cross-hairs and to B′.':pOn?'Protractor: drag it to move it; drag the round handle to turn it.':'Tools: measure distances with the ruler; the protractor opens once the strike line is drawn.')}
+function renderTop(){
+  for(const b of document.querySelectorAll('#mode button'))b.setAttribute('aria-pressed',b.dataset.m===st.mode);
+  $('#stages').innerHTML=`<span class="chip on">1 · strike and dip</span><span class="chip" title="${UNLOCK?'Unlocked (instructor link) — coming in v0.4':'Unlocks with mastery — coming in v0.4'}">2 · depth at a new well</span><span class="chip" title="Coming in v0.5">3 · the well that misses</span>`;
+  $('#code').textContent=st.phase==='setup'?'(building)':st.c.code;
+  $('#new').textContent=st.mode==='build'?'Start over':'New case';
+  setStatus(`Mystery cases finished: ${stats.solved} · clean (≤ 1 wrong number, no “show me”): ${stats.clean} · clean streak: ${stats.streak}`);
+  $('#surf').textContent=st.phase==='setup'?`Flat ground at ${fmt(st.b.Z0)} ft`:`Flat ground: every collar at ${fmt(st.c.Z0)} ft · contact: ${HZ}`;
+}
+function renderData(){
+  const prog=$('#prog');
+  if(st.phase==='setup'){
+    const rows=st.b.sites.map(s=>`<tr><td><b>${s.name}</b></td><td>${fmt(s.x)}</td><td>${fmt(s.y)}</td><td>${fmt(st.b.Z0)}</td><td>${fmt(s.depth)}</td></tr>`).join('');
+    $('#data').innerHTML=`<table><thead><tr><th>Well</th><th>E (ft)</th><th>N (ft)</th><th>Collar elev. (ft)</th><th>Depth (ft)</th></tr></thead><tbody>${rows||'<tr><td colspan="5" class="q">Tap the map to drill a well.</td></tr>'}</tbody></table>`;
+    prog.innerHTML='';return}
+  const c=st.c,A=st.A,e=stepDone('elev');
+  $('#data').innerHTML='<table><thead><tr><th>Well</th><th>E (ft)</th><th>N (ft)</th><th>Collar elev. (ft)</th><th>Depth (ft)</th><th>Contact elev. (ft)</th></tr></thead><tbody>'+
+    c.pts.map((p,i)=>`<tr><td><b>${p.name}</b>${stepDone('rank')?' · '+(i===A.h?'H':i===A.l?'L':'I'):''}</td><td>${fmt(p.x)}</td><td>${fmt(p.y)}</td><td>${fmt(p.collar)}</td><td>${fmt(p.depth)}</td><td class="${e?'':'q'}">${e?fmt(A.elev[i]):'?'}</td></tr>`).join('')+'</tbody></table>';
+  prog.innerHTML=SEQ.map((id,k)=>{const cls=k<st.i||(k===st.i&&st.sub==='done')||st.i>=SEQ.length?'done':k===st.i?'now':'';return `<li class="${cls}">${k+1} ${LABEL[id]}</li>`}).join('')+
+    `<li class="${st.revealed?'done':st.i>=SEQ.length?'now':''}">Reveal</li>`;
+}
+function fbHTML(){const f=st.fb;if(!f)return '<div class="fb" aria-live="polite"></div>';
+  const lab=f.kind==='ok'?'✓ Correct.':f.kind==='hint'?'Hint (method):':f.kind==='info'?'':'✗ Not yet.';
+  return `<div class="fb ${f.kind==='info'?'hint':f.kind}" aria-live="polite"><b>${lab}</b> ${f.text||''}${f.list&&f.list.length?'<ul>'+f.list.map(x=>`<li>${x}</li>`).join('')+'</ul>':''}</div>`}
+const sel=(id,opts,val)=>`<select id="${id}"><option value="">choose</option>${opts.map(([v,t])=>`<option value="${v}"${String(val)===String(v)?' selected':''}>${t}</option>`).join('')}</select>`;
+
+function renderCard(){
+  const card=$('#card');
+  if(st.phase==='setup'){renderBuild(card);return}
+  if(st.i>=SEQ.length){renderReveal(card);return}
+  const id=SEQ[st.i],o=OPT[id],n=st.i+1,N=SEQ.length,c=st.c;
+  $('#cardtitle').textContent=st.c.mode==='build'?'Solve your own case':'Mystery case';$('#cardnote').textContent='Stage 1 · strike and dip';
+  if(st.sub==='choose'){
+    card.innerHTML=`<h3>Step ${n} of ${N}: what should you do next?</h3><div class="opts" id="opts">${st.opts.map((op,k)=>`<button data-k="${k}" class="${op.tried?'no':''}">${op.t}</button>`).join('')}</div>${fbHTML()}`;
+    $('#opts').onclick=e=>{const b=e.target.closest('button');if(!b)return;const op=st.opts[+b.dataset.k];
+      if(op.ok){st.fb=null;if(id==='strike'){st.sub='done';st.fb={kind:'ok',text:'In the 3D view the strike line is <b>horizontal</b>: it runs through well I’s hit and B′, both at the same elevation. On paper, draw it through I and B′ and extend it across the map.'}}else st.sub='enter';
+        if(id==='proto'){st.proto.on=true;st.ruler.on=false;resetProto()}}
+      else{op.tried=true;st.fb={kind:'no',text:op.f}}
+      render()};return}
+  if(st.sub==='done'){
+    card.innerHTML=`<h3>Step ${n} of ${N}: ${o.title}</h3><p class="mut">${o.c}</p>${fbHTML()}<div class="acts"><button class="primary" id="next">${st.i+1<N?'Next step':'Go to the reveal'}</button></div>`;
+    $('#next').onclick=()=>{st.i++;st.sub='choose';st.wrong=0;st.fb=null;if(st.i<N)st.opts=makeOpts();render()};return}
+  let form='';
+  if(id==='elev')form=c.pts.map((p,i)=>`<label>Contact elevation at ${p.name} (ft)<input id="e${i}" inputmode="decimal" autocomplete="off"></label>`).join('');
+  if(id==='rank'){const ps=c.pts.map((p,i)=>[i,p.name]);form=`<label>Highest (H)${sel('r0',ps)}</label><label>Intermediate (I)${sel('r1',ps)}</label><label>Lowest (L)${sel('r2',ps)}</label>`}
+  if(id==='bprime')form=`<label>Distance from H (well ${c.pts[st.A.h].name}) to B′ (ft)<input id="bp" inputmode="decimal" autocomplete="off"></label>`;
+  if(id==='proto')form=`<p class="mut" style="margin:0">Read the strike on your paper with your protractor, then on the map with the on-screen one.</p><label>Strike (azimuth, °)<input id="sk" inputmode="decimal" autocomplete="off"></label>`;
+  if(id==='dip')form=`<label>h, at right angles to strike (ft)<input id="hh" inputmode="decimal" autocomplete="off"></label><label>Dip (°)<input id="dp" inputmode="decimal" autocomplete="off"></label><label>Dip direction${sel('dq',['N','NE','E','SE','S','SW','W','NW'].map(q=>[q,q]))}</label>`;
+  const hint=st.wrong>=2&&o.hint?`<div class="fb hint"><b>Hint (method):</b> ${o.hint}</div>`:'';
+  card.innerHTML=`<h3>Step ${n} of ${N}: ${o.title}</h3><p class="mut">${o.c} Do it on paper${id==='bprime'||id==='dip'?' or with the ruler under the map':id==='proto'?' or with the protractor under the map':''}, then enter your result.</p><div class="form">${form}</div>${fbHTML()}${hint}<div class="acts"><button class="primary" id="chk">Check</button>${st.wrong>=3?'<button id="showme">Show me the answer</button>':''}</div>`;
+  card.querySelectorAll('input').forEach(inp=>inp.addEventListener('keydown',e=>{if(e.key==='Enter')$('#chk').click()}));
+  $('#chk').onclick=()=>check(id);
+  if($('#showme'))$('#showme').onclick=()=>{st.assisted=true;showMe(id);render()};
+}
+function check(id){
+  const c=st.c,A=st.A,v=s=>$(s).value;let r;
+  if(id==='elev')r=T.checkElev(c,A,[0,1,2].map(i=>v('#e'+i)));
+  if(id==='rank')r=T.checkRank(c,A,[0,1,2].map(i=>v('#r'+i)===''?'':+v('#r'+i)));
+  if(id==='bprime')r=T.checkBp(A,v('#bp'));
+  if(id==='proto'){r=T.checkStrike(A,v('#sk'));if(r.ok)st.stu.strike=T.mod(T.num(v('#sk')),180)}
+  if(id==='dip'){r=T.checkDip(A,v('#hh'),v('#dp'),v('#dq'));if(r.ok){const h=T.num(v('#hh'));st.stu.dip=T.num(v('#dp'));st.stu.q=v('#dq');
+    st.stu.hFrom=Math.abs(h-A.hL)<=Math.abs(h-A.hH)?'L':'H'}}
+  const keep={};document.querySelectorAll('#card input,#card select').forEach(x=>keep[x.id]=x.value);
+  if(r.ok){st.sub='done';st.fb={kind:'ok',text:(r.note||'')+' '+(DRAWN[id]||'')};if(id==='proto')st.proto.on=false}
+  else{st.wrong++;st.tot++;st.fb={kind:'no',text:'',list:r.msgs}}
+  render();if(!r.ok)for(const k in keep){const el=document.getElementById(k);if(el)el.value=keep[k]}
+}
+const DRAWN={elev:'In the 3D view, a yellow ball now marks where each well hits the contact, with its elevation.',
+  rank:'The balls are labeled H, I and L. The contact is highest at H and lowest at L.',
+  bprime:'In 3D, the dashed line from H to L runs downhill <b>through the ground</b>: its slope is an apparent dip. B′ (yellow diamond) sits on it at the same elevation as I.',
+  proto:'',dip:'In 3D, the upright triangle shows the dip: h is horizontal, Δz is vertical, and the slanted side lies on the contact.'};
+function showMe(id){const A=st.A,c=st.c;
+  if(id==='proto'){st.stu.strike=A.strike;st.proto.on=false}
+  if(id==='dip'){st.stu.dip=A.dip;st.stu.q=A.quad;st.stu.hFrom='L'}
+  const shown={elev:'Elevations: '+A.elev.map((e,i)=>`${c.pts[i].name} ${fmt(e)} ft`).join(', '),
+    rank:`H = ${c.pts[A.h].name}, I = ${c.pts[A.m].name}, L = ${c.pts[A.l].name}.`,
+    bprime:`B′ is ${fmt(A.dBp)} ft from ${c.pts[A.h].name} (fraction ${A.f.toFixed(2)} of a ${fmt(A.LHL)} ft line).`,
+    proto:`Strike ${p3(A.strike)}.`,
+    dip:`h = ${fmt(A.hL)} ft, Δz = ${fmt(A.dzL)} ft, dip = tan⁻¹(${fmt(A.dzL)} ÷ ${fmt(A.hL)}) = ${A.dip.toFixed(1)}° toward ${A.quad}.`}[id];
+  st.sub='done';st.fb={kind:'hint',text:shown+' Compare with your paper and find where yours went differently.'}}
+
+function renderReveal(card){
+  const c=st.c,s=st.stu,yours=`${p3(s.strike)}/${String(Math.round(s.dip)).padStart(2,'0')} ${s.q}`;
+  const truth=c.mode==='build'?`${p3(c.plane.strike)}/${String(c.plane.dip).padStart(2,'0')} ${c.plane.q}`:st.A.attitude;
+  $('#cardtitle').textContent='Reveal';
+  if(!st.revealed){card.innerHTML=`<h3>Your answer: ${yours}</h3><p>${c.mode==='build'?'Now compare it with the contact you built.':'Now look underground.'}</p><div class="acts"><button class="primary" id="rev">${c.mode==='build'?'Show the contact I built':'Reveal the contact'}</button></div>`;
+    $('#rev').onclick=()=>{st.revealed=true;if(c.mode==='mystery'){stats.solved++;if(!st.assisted&&st.tot<=1){stats.clean++;stats.streak++}else stats.streak=0;saveStats()}fadeIn();render()};return}
+  card.innerHTML=`<h3>The contact: ${truth}</h3><p>Your answer: <b>${yours}</b>. Your plane is the dashed outline in the 3D view; the real contact is solid blue. ${st.assisted?'You used “show me”, so this case is not clean.':st.tot<=1?'Clean case.':''}</p>
+   <p class="mut">Turn the block. Read the face labels: which face shows the true dip, and why are the others smaller? Turn the side faces off to see your construction on the contact.</p>
+   <div class="acts"><button class="primary" id="nx">${c.mode==='build'?'Build another':'New mystery case'}</button>${c.mode==='build'?'<button id="tomys">Try a mystery case</button>':''}</div>`;
+  $('#nx').onclick=()=>c.mode==='build'?startBuild():startMystery(randSeed());
+  if($('#tomys'))$('#tomys').onclick=()=>startMystery(randSeed());
+}
+
+function renderBuild(card){
+  const b=st.b,depthB=b.Z0-b.zB,qs=quadOpts(b.strike);if(!qs.includes(b.q))b.q=qs[0];
+  $('#cardtitle').textContent='Build your own contact';$('#cardnote').textContent='Set it, look at it, drill it';
+  card.innerHTML=`<div class="ctl">
+   <div class="rng">Strike<input type="range" id="bs" min="0" max="179" step="1" value="${b.strike}"><input id="bsn" inputmode="numeric" value="${p3(b.strike)}" aria-label="Strike"></div>
+   <div class="rng">Dip<input type="range" id="bd" min="5" max="45" step="1" value="${b.dip}"><input id="bdn" inputmode="numeric" value="${b.dip}" aria-label="Dip"></div>
+   <label>Dip direction<span class="tog" id="bq">${qs.map(q=>`<button data-q="${q}" aria-pressed="${q===b.q}">${q}</button>`).join('')}</span></label>
+   <div class="rng">Contact elevation under the flag<input type="range" id="bz" min="${b.Z0-1800}" max="${b.Z0-100}" step="10" value="${b.zB}"><span><b>${fmt(b.zB)} ft</b></span></div>
+   <p class="mut" style="margin:0">That is <b>${fmt(depthB)} ft below the ground</b> at the flag (ground at ${fmt(b.Z0)} ft). Your contact: <b>${p3(b.strike)}/${String(b.dip).padStart(2,'0')} ${b.q}</b>.</p>
+   <h4 style="margin-top:6px">Drill three wells (${b.sites.length} of 3)</h4>
+   <p class="mut" style="margin:0">Tap the map. Hatched areas: the contact is above the ground or below the block there, so a well would miss it.</p>
+   ${b.msg?`<div class="fb ${b.msg.ok?'hint':'no'}"><b>${b.msg.ok?'':'✗ Not here.'}</b> ${b.msg.text}</div>`:''}
+   <div class="acts"><button id="brand">Random wells</button><button id="bclear"${b.sites.length?'':' disabled'}>Clear wells</button>
+    <button class="primary" id="bsolve"${b.sites.length===3?'':' disabled'}>Solve my case</button></div></div>`;
+  const upd=()=>{b.sites=b.sites.filter(()=>false);b.msg=b.sites.length?null:b.msg;render()};
+  const num=(id,k,lo,hi)=>{$(id).onchange=e=>{let v=Math.round(T.num(e.target.value));if(!isFinite(v))v=b[k];b[k]=Math.max(lo,Math.min(hi,v));b.sites=[];b.msg=null;render()}};
+  $('#bs').oninput=e=>{b.strike=+e.target.value;b.sites=[];b.msg=null;quick()};$('#bd').oninput=e=>{b.dip=+e.target.value;b.sites=[];b.msg=null;quick()};
+  $('#bz').oninput=e=>{b.zB=+e.target.value;b.sites=[];b.msg=null;quick()};
+  ['#bs','#bd','#bz'].forEach(id=>$(id).onchange=()=>render());
+  num('#bsn','strike',0,179);num('#bdn','dip',5,45);
+  $('#bq').onclick=e=>{const x=e.target.closest('button');if(!x)return;b.q=x.dataset.q;b.sites=[];b.msg=null;render()};
+  $('#brand').onclick=()=>{randomWells();render()};$('#bclear').onclick=()=>{b.sites=[];b.msg=null;render()};
+  $('#bsolve').onclick=()=>{const c=T.makeBuildCase({strike:b.strike,dip:b.dip,q:b.q,zB:b.zB},b.sites,b.Z0,b.nsAtt);beginSolve(c);st.phase='solve';render()};
+}
+// slider drags: update the pictures without rebuilding the controls under the finger
+function quick(){const b=st.b;const q=$('#bsn'),d=$('#bdn');if(q)q.value=p3(b.strike);if(d)d.value=b.dip;drawMap();update3D();renderCalc();renderData()}
+function randomWells(){const b=st.b,pl=bPlane();
+  for(let t=0;t<200;t++){b.sites=[];let k=0;
+    while(b.sites.length<3&&k++<400){const x=Math.round((300+Math.random()*(W-600))/50)*50,y=Math.round((300+Math.random()*(H-600))/50)*50;
+      const r=T.siteCheck(b.Z0,T.BLOCK_D,pl,b.sites,x,y);if(r.ok)b.sites.push({name:'ABC'[b.sites.length],x,y,depth:r.depth})}
+    if(b.sites.length===3){b.msg=null;return}}
+  b.sites=[];b.msg={ok:false,text:'There is not enough room to drill three good wells into this contact. Lower it under the flag, or make it gentler.'}}
+
+/* ---------- map ---------- */
+const cv=$('#map'),ctx=cv.getContext('2d');let MT={s:1,ox:0,oy:0};
+const X=x=>MT.ox+x*MT.s,Y=y=>MT.oy-y*MT.s;
+function isDark(){const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches}
+const PAL={light:{ink:'#14202e',mut:'#4f5b69',grid:'#e6eaef',line:'#c9d1db',paper:'#fbfcfd',hatch:'rgba(79,91,105,.22)'},dark:{ink:'#e8edf3',mut:'#a9b3bf',grid:'#2a3038',line:'#3f4854',paper:'#1a1e24',hatch:'rgba(169,179,191,.22)'}};
+const pal=()=>PAL[isDark()?'dark':'light'];
+function label(t,x,y,col,font='15px',align='left',base='middle'){ctx.font=`${font} "Public Sans",sans-serif`;ctx.textAlign=align;ctx.textBaseline=base;
+  ctx.lineWidth=4;ctx.strokeStyle=pal().paper;ctx.lineJoin='round';ctx.strokeText(t,x,y);ctx.fillStyle=col;ctx.fillText(t,x,y)}
+function symbol(x,y,strike,dd,dip,col,showDip=true){const a=T.R(strike),ux=Math.sin(a),uy=-Math.cos(a),b=T.R(dd),dx=Math.sin(b),dy=-Math.cos(b);
+  ctx.strokeStyle=col;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x-ux*18,y-uy*18);ctx.lineTo(x+ux*18,y+uy*18);ctx.moveTo(x,y);ctx.lineTo(x+dx*10,y+dy*10);ctx.stroke();
+  if(showDip)label(String(dip),x+dx*22,y+dy*22,col,'700 15px','center','middle')}
+function well(x,y,name,sub,P){ // cross-hair well symbol: the cross marks the exact location
+  ctx.fillStyle=P.paper;ctx.strokeStyle=P.ink;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,8,0,7);ctx.fill();ctx.stroke();
+  ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(x-14,y);ctx.lineTo(x+14,y);ctx.moveTo(x,y-14);ctx.lineTo(x,y+14);ctx.stroke();
+  label(name,x+13,y-14,P.ink,'700 16px');if(sub)label(sub,x+13,y+12,P.mut,'14px')}
+function drawMap(){
+  const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;if(!r.width)return;cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+  const pL=58,pR=18,pT=16,pB=46,s=Math.min((r.width-pL-pR)/W,(r.height-pT-pB)/H);
+  MT={s,ox:pL+((r.width-pL-pR)-W*s)/2,oy:pT+H*s+((r.height-pT-pB)-H*s)/2};
+  const P=pal(),verm='#D55E00';ctx.clearRect(0,0,r.width,r.height);
+  ctx.fillStyle=P.paper;ctx.fillRect(X(0),Y(H),W*s,H*s);
+  // no-drill zones (Build setup)
+  if(st.phase==='setup'){const pl=bPlane(),b=st.b,cell=50;ctx.fillStyle=P.hatch;
+    for(let x=0;x<W;x+=cell)for(let y=0;y<H;y+=cell){const d=b.Z0-T.zAt(pl,x+cell/2,y+cell/2);if(d<50||d>T.BLOCK_D-100)ctx.fillRect(X(x),Y(y+cell),cell*s+.5,cell*s+.5)}}
+  for(let x=0;x<=W;x+=250){ctx.strokeStyle=x%500?P.grid:P.line;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(X(x)+.5,Y(0));ctx.lineTo(X(x)+.5,Y(H));ctx.stroke()}
+  for(let y=0;y<=H;y+=250){ctx.strokeStyle=y%500?P.grid:P.line;ctx.beginPath();ctx.moveTo(X(0),Y(y)+.5);ctx.lineTo(X(W),Y(y)+.5);ctx.stroke()}
+  ctx.strokeStyle=P.mut;ctx.lineWidth=1.2;ctx.strokeRect(X(0),Y(H),W*s,H*s);
+  const step=500*s<44?1000:500;ctx.fillStyle=P.mut;ctx.font='14px "Public Sans",sans-serif';ctx.textAlign='center';ctx.textBaseline='top';
+  for(let x=0;x<=W;x+=step)ctx.fillText(fmt(x),X(x),Y(0)+5);
+  ctx.textAlign='right';ctx.textBaseline='middle';for(let y=0;y<=H;y+=step)ctx.fillText(fmt(y),X(0)-6,Y(y));
+  ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillText('East (ft)',X(W/2),r.height-2);
+  ctx.save();ctx.translate(14,Y(H/2));ctx.rotate(-Math.PI/2);ctx.textBaseline='middle';ctx.fillText('North (ft)',0,0);ctx.restore();
+  const ax=X(W)-22,ay=Y(H)+14;ctx.fillStyle=P.ink;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(ax-8,ay+22);ctx.lineTo(ax,ay+16);ctx.lineTo(ax+8,ay+22);ctx.closePath();ctx.fill();
+  ctx.font='600 16px "Public Sans",sans-serif';ctx.textBaseline='top';ctx.fillText('N',ax,ay+24);
+  const sx=X(0)+12,sy=Y(H)+22,sl=1000*s;ctx.fillStyle=P.paper;ctx.fillRect(sx-6,sy-16,sl+64,30);ctx.strokeStyle=P.ink;ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(sx,sy-5);ctx.lineTo(sx,sy);ctx.lineTo(sx+sl,sy);ctx.lineTo(sx+sl,sy-5);ctx.stroke();label('1,000 ft',sx+sl+6,sy-2,P.ink,'14px','left','middle');
+  if(st.phase==='setup'){
+    const pl=bPlane(),b=st.b;
+    // where the contact meets the (flat) ground: a straight line, if it crosses the map
+    ctx.save();ctx.beginPath();ctx.rect(X(0),Y(H),W*s,H*s);ctx.clip();
+    const g=Math.hypot(pl.b,pl.c);if(g>1e-9){const t=(b.Z0-pl.a)/(g*g),px=pl.b*t,py=pl.c*t,ux=-pl.c/g,uy=pl.b/g;
+      ctx.strokeStyle='#0072B2';ctx.lineWidth=2.5;ctx.setLineDash([10,6]);ctx.beginPath();ctx.moveTo(X(px-ux*9000),Y(py-uy*9000));ctx.lineTo(X(px+ux*9000),Y(py+uy*9000));ctx.stroke();ctx.setLineDash([])}
+    ctx.restore();
+    const fx=X(W/2),fy=Y(H/2);ctx.strokeStyle=P.ink;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(fx,fy);ctx.lineTo(fx,fy-26);ctx.stroke();
+    ctx.fillStyle='#56B4E9';ctx.beginPath();ctx.moveTo(fx,fy-26);ctx.lineTo(fx+16,fy-21);ctx.lineTo(fx,fy-16);ctx.closePath();ctx.fill();ctx.stroke();
+    symbol(fx,fy+2,b.strike,T.ddFromStrike(b.strike,b.q),b.dip,P.ink,true);label('benchmark',fx+20,fy-22,P.mut,'14px');
+    b.sites.forEach(w=>well(X(w.x),Y(w.y),w.name,'',P));
+    return}
+  const c=st.c,A=st.A,Pt=A.P;
+  ctx.save();ctx.beginPath();ctx.rect(X(0),Y(H),W*s,H*s);ctx.clip();
+  if(stepDone('bprime')){const Hp=Pt[A.h],Lp=Pt[A.l];ctx.strokeStyle=verm;ctx.lineWidth=2;ctx.setLineDash([8,6]);ctx.beginPath();ctx.moveTo(X(Hp[0]),Y(Hp[1]));ctx.lineTo(X(Lp[0]),Y(Lp[1]));ctx.stroke();ctx.setLineDash([])}
+  if(stepDone('strike')){const Mp=Pt[A.m],u=[Math.sin(T.R(A.strike)),Math.cos(T.R(A.strike))],L=9000;
+    ctx.strokeStyle=verm;ctx.lineWidth=3.5;ctx.beginPath();ctx.moveTo(X(Mp[0]-u[0]*L),Y(Mp[1]-u[1]*L));ctx.lineTo(X(Mp[0]+u[0]*L),Y(Mp[1]+u[1]*L));ctx.stroke()}
+  if(stepDone('dip')&&st.stu.hFrom){const Q=st.stu.hFrom==='H'?Pt[A.h]:Pt[A.l],F=st.stu.hFrom==='H'?A.footH:A.footL;
+    ctx.strokeStyle=verm;ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(X(F[0]),Y(F[1]));ctx.lineTo(X(Q[0]),Y(Q[1]));ctx.stroke();
+    const u=[Math.sin(T.R(A.strike)),Math.cos(T.R(A.strike))],vv=[Q[0]-F[0],Q[1]-F[1]],vl=Math.hypot(...vv)||1,vn=[vv[0]/vl,vv[1]/vl],k=12/s;
+    const sg=((Pt[A.m][0]-F[0])*u[0]+(Pt[A.m][1]-F[1])*u[1])>=0?1:-1;
+    ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(X(F[0]+sg*u[0]*k),Y(F[1]+sg*u[1]*k));ctx.lineTo(X(F[0]+sg*u[0]*k+vn[0]*k),Y(F[1]+sg*u[1]*k+vn[1]*k));ctx.lineTo(X(F[0]+vn[0]*k),Y(F[1]+vn[1]*k));ctx.stroke();
+    label('h',X((F[0]+Q[0])/2)+8,Y((F[1]+Q[1])/2)-8,P.ink);
+    const u2=[Math.sin(T.R(A.strike)),Math.cos(T.R(A.strike))],Mq=Pt[A.m],avoid=[...Pt.map(q=>[q[0],q[1]]),A.Bp,F];let best=null,bd=-1;
+    for(let t=-6000;t<=6000;t+=50){const x=Mq[0]+u2[0]*t,y=Mq[1]+u2[1]*t;if(x<250||x>W-250||y<250||y>H-250)continue;const d=Math.min(...avoid.map(q=>Math.hypot(q[0]-x,q[1]-y)));if(d>bd){bd=d;best=[x,y]}}
+    if(best)symbol(X(best[0]),Y(best[1]),A.strike,T.ddFromStrike(st.stu.strike,st.stu.q),Math.round(st.stu.dip),P.ink)}
+  ctx.restore();
+  if(stepDone('bprime')){const bx=X(A.Bp[0]),by=Y(A.Bp[1]);ctx.fillStyle='#F0E442';ctx.strokeStyle='#000';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(bx,by-9);ctx.lineTo(bx+9,by);ctx.lineTo(bx,by+9);ctx.lineTo(bx-9,by);ctx.closePath();ctx.fill();ctx.stroke();label('B′',bx+12,by+12,P.ink)}
+  const rk=stepDone('rank');
+  c.pts.forEach((p,i)=>well(X(p.x),Y(p.y),p.name+(rk?(i===A.h?' · H':i===A.l?' · L':' · I'):''),stepDone('elev')?fmt(A.elev[i])+' ft':'',P));
+  if(st.ruler.a&&st.ruler.b)drawRuler(P);
+  if(st.proto.on&&st.proto.show)drawProto();
+}
+function drawRuler(P){const a=st.ruler.a,b=st.ruler.b,ax=X(a[0]),ay=Y(a[1]),bx=X(b[0]),by=Y(b[1]),L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  ctx.strokeStyle=P.ink;ctx.lineWidth=2;ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+  const d=Math.hypot(bx-ax,by-ay)||1,nx=-(by-ay)/d*7,ny=(bx-ax)/d*7;ctx.beginPath();for(const[x,y]of[[ax,ay],[bx,by]]){ctx.moveTo(x-nx,y-ny);ctx.lineTo(x+nx,y+ny)}ctx.stroke();
+  label(fmt(L)+' ft',(ax+bx)/2+nx*2.2,(ay+by)/2+ny*2.2,P.ink,'700 16px','center','middle')}
+cv.addEventListener('click',e=>{if(st.phase!=='setup')return;const b=st.b;if(b.sites.length>=3){b.msg={ok:false,text:'You already have three wells. Clear them to start again.'};render();return}
+  const r=cv.getBoundingClientRect(),x=Math.round(((e.clientX-r.left)-MT.ox)/MT.s/50)*50,y=Math.round((MT.oy-(e.clientY-r.top))/MT.s/50)*50;
+  const res=T.siteCheck(b.Z0,T.BLOCK_D,bPlane(),b.sites,x,y);
+  if(res.ok){b.sites.push({name:'ABC'[b.sites.length],x,y,depth:res.depth});b.msg=res.note?{ok:true,text:res.note}:null}else b.msg={ok:false,text:res.msg};render()});
+
+/* ---------- protractor (from v0.1) ---------- */
+const protoR=()=>Math.min(cv.clientWidth,cv.clientHeight)*0.33;
+function resetProto(){const Mp=st.A.P[st.A.m];Object.assign(st.proto,{x:Mp[0],y:Mp[1],rot:0,show:true})}
+const sdir=az=>[Math.sin(T.R(az)),-Math.cos(T.R(az))];
+function drawProto(){const p=st.proto,cx=X(p.x),cy=Y(p.y),Rp=protoR(),dark=isDark(),nv=dark?'#bcd6f2':'#00244E';
+  ctx.beginPath();ctx.moveTo(cx,cy);for(let t=0;t<=180;t+=2){const[dx,dy]=sdir(p.rot+t);ctx.lineTo(cx+dx*Rp,cy+dy*Rp)}ctx.closePath();
+  ctx.fillStyle=dark?'rgba(20,28,40,.72)':'rgba(255,255,255,.72)';ctx.fill();ctx.strokeStyle=nv;ctx.lineWidth=1.5;ctx.stroke();
+  ctx.beginPath();for(let t=0;t<=180;t++){const L=t%10===0?14:t%5===0?9:5,[dx,dy]=sdir(p.rot+t);ctx.moveTo(cx+dx*Rp,cy+dy*Rp);ctx.lineTo(cx+dx*(Rp-L),cy+dy*(Rp-L))}ctx.lineWidth=1;ctx.stroke();
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  for(let t=0;t<=180;t+=Rp<150?20:10){const[dx,dy]=sdir(p.rot+t);ctx.font='700 13px "Public Sans",sans-serif';ctx.fillStyle=nv;ctx.fillText(t,cx+dx*(Rp-25),cy+dy*(Rp-25));
+    if(Rp>130){ctx.font='12px "Public Sans",sans-serif';ctx.fillStyle=dark?'#9aa6b4':'#5b6878';ctx.fillText(180-t,cx+dx*(Rp-44),cy+dy*(Rp-44))}}
+  const[bx,by]=sdir(p.rot);ctx.strokeStyle=nv;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cx-bx*Rp,cy-by*Rp);ctx.lineTo(cx+bx*Rp,cy+by*Rp);ctx.stroke();
+  ctx.beginPath();ctx.arc(cx,cy,4,0,7);ctx.stroke();
+  const hx=cx+bx*(Rp+16),hy=cy+by*(Rp+16);ctx.fillStyle='#56B4E9';ctx.beginPath();ctx.arc(hx,hy,11,0,7);ctx.fill();ctx.stroke();ctx.fillStyle=nv;ctx.font='700 12px "Public Sans",sans-serif';ctx.fillText('↻',hx,hy+1)}
+let drag=null;const mapPt=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+function rulerPt(mx,my){if(!st.A)return[(mx-MT.ox)/MT.s,(MT.oy-my)/MT.s];const snaps=st.A.P.map(q=>[q[0],q[1]]);if(stepDone('bprime'))snaps.push(st.A.Bp);
+  for(const q of snaps)if(Math.hypot(X(q[0])-mx,Y(q[1])-my)<14)return[q[0],q[1]];return[(mx-MT.ox)/MT.s,(MT.oy-my)/MT.s]}
+cv.addEventListener('pointerdown',e=>{if(st.ruler.on&&st.phase!=='setup'){const[mx,my]=mapPt(e);st.ruler.a=rulerPt(mx,my);st.ruler.b=st.ruler.a;drag={mode:'ruler'};cv.setPointerCapture(e.pointerId);e.preventDefault();drawMap();return}
+  const p=st.proto;if(!(p.on&&p.show))return;const[mx,my]=mapPt(e),cx=X(p.x),cy=Y(p.y),Rp=protoR(),[bx,by]=sdir(p.rot);
+  if(Math.hypot(mx-(cx+bx*(Rp+16)),my-(cy+by*(Rp+16)))<24)drag={mode:'rot'};else if(Math.hypot(mx-cx,my-cy)<Rp+6)drag={mode:'move',dx:mx-cx,dy:my-cy};else return;
+  cv.setPointerCapture(e.pointerId);e.preventDefault()});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const p=st.proto,[mx,my]=mapPt(e);
+  if(drag.mode==='ruler'){st.ruler.b=rulerPt(mx,my);drawMap();return}
+  if(drag.mode==='move'){let nx=mx-drag.dx,ny=my-drag.dy;for(const q of[...st.A.P.map(q=>[q[0],q[1]]),st.A.Bp])if(Math.hypot(X(q[0])-nx,Y(q[1])-ny)<14){nx=X(q[0]);ny=Y(q[1])}
+    p.x=(nx-MT.ox)/MT.s;p.y=(MT.oy-ny)/MT.s}
+  else{let az=T.mod(T.DG(Math.atan2(mx-X(p.x),-(my-Y(p.y)))),360);for(const q of[0,90,180,270,360])if(Math.abs(az-q)<3)az=q%360;p.rot=az}
+  drawMap()});
+const endDrag=()=>{drag=null};cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+$('#pshow').onclick=()=>{if(!st.proto.on){st.proto.on=true;resetProto()}else st.proto.on=false;st.ruler.on=false;st.printMsg='';render()};
+$('#rul').onclick=()=>{st.ruler.on=!st.ruler.on;if(st.ruler.on)st.proto.on=st.proto.on&&SEQ[st.i]==='proto'&&st.sub==='enter';st.printMsg='';render()};
+$('#prt').onclick=printCase;
+$('#pflip').onclick=()=>{st.proto.rot=T.mod(st.proto.rot+180,360);drawMap()};
+$('#preset').onclick=()=>{resetProto();drawMap()};
+
+/* ---------- print sheet (letter landscape, 1:6,000 = 1 in to 500 ft) ---------- */
+function printCase(){
+  const c=st.c,mx=260,my=120,vw=W+mx+130,vh=H+my+200,inch=500; // viewBox units are feet; 500 ft = 1 in on paper
+  let g='';for(let x=0;x<=W;x+=250)g+=`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="${x%500?'#c8c8c8':'#8c8c8c'}" stroke-width="${x%500?3:5}"/>`;
+  for(let y=0;y<=H;y+=250)g+=`<line x1="0" y1="${H-y}" x2="${W}" y2="${H-y}" stroke="${y%500?'#c8c8c8':'#8c8c8c'}" stroke-width="${y%500?3:5}"/>`;
+  let t='';for(let x=0;x<=W;x+=500)t+=`<text x="${x}" y="${H+85}" font-size="62" text-anchor="middle">${fmt(x)}</text>`;
+  for(let y=0;y<=H;y+=500)t+=`<text x="-30" y="${H-y+22}" font-size="62" text-anchor="end">${fmt(y)}</text>`;
+  t+=`<text x="${W/2}" y="${H+160}" font-size="62" text-anchor="middle">East (ft)</text><text x="-200" y="${H/2}" font-size="62" text-anchor="middle" transform="rotate(-90 -200 ${H/2})">North (ft)</text>`;
+  const wells=c.pts.map(p=>`<g transform="translate(${p.x} ${H-p.y})"><circle r="40" fill="#fff" stroke="#000" stroke-width="6"/><path d="M-75 0H75M0 -75V75" stroke="#000" stroke-width="4"/><text x="60" y="-60" font-size="95" font-weight="700">${p.name}</text></g>`).join('');
+  const map=`<svg width="${vw/inch}in" height="${vh/inch}in" viewBox="${-mx} ${-my+20} ${vw} ${vh}" font-family="Public Sans, Arial, sans-serif"><rect x="0" y="0" width="${W}" height="${H}" fill="none" stroke="#000" stroke-width="6"/>${g}${t}${wells}</svg>`;
+  const bar=`<svg width="2.3in" height="0.45in" viewBox="-60 0 1150 225"><path d="M0 120H1000M0 90V150M500 100V140M1000 90V150" stroke="#000" stroke-width="8"/><text x="0" y="200" font-size="56" text-anchor="middle">0</text><text x="500" y="200" font-size="56" text-anchor="middle">500</text><text x="1000" y="200" font-size="56" text-anchor="middle">1,000 ft</text></svg>`;
+  const north=`<svg width="0.45in" height="0.6in" viewBox="-30 -5 60 85"><path d="M0 0L-20 55L0 42L20 55Z" fill="#000"/><text x="0" y="80" font-size="24" text-anchor="middle" font-weight="700">N</text></svg>`;
+  $('#sheet').innerHTML=`<div>${map}</div><div><h2>Three-point detective</h2><div>Case <b>${c.code==='Your case'?'(your own build)':c.code}</b></div><div>Contact: ${HZ}</div><div>Flat ground: every collar at ${fmt(c.Z0)} ft</div>
+    <div style="margin:6pt 0">${north}</div><div><b>Scale 1:6,000</b><br>1 in = 500 ft</div>
+    <div style="margin-top:10pt"><b>Your answer</b></div><div>Strike</div><div class="ln"></div><div>Dip</div><div class="ln"></div><div>Dip direction</div><div class="ln"></div><div>Name</div><div class="ln"></div></div>
+    <div class="wl" style="display:flex;gap:0.2in;align-items:center">${bar}<div style="font-size:8.5pt">This bar should measure <b>2.00 in (5.08 cm)</b>. If it does not, print again at 100% / Actual size.</div></div>
+    <div class="wl"><b>Wells</b> (E, N in ft): ${c.pts.map(p=>`<b>${p.name}</b> E ${fmt(p.x)}, N ${fmt(p.y)} · collar ${fmt(p.collar)} ft · depth to the contact ${fmt(p.depth)} ft`).join(' &nbsp;|&nbsp; ')}</div>`;
+  st.printMsg='Printing… If no print window opens, this page blocks printing (the claude.ai test page does). The course-website version, or the page saved and opened in your own browser, will print.';renderTools();
+  try{window.print()}catch(e){}
+}
+
+/* ---------- apparent-dip calculations (closed disclosure) ---------- */
+const FACES=[{name:'North face',phi:0},{name:'East face',phi:90},{name:'South face',phi:180},{name:'West face',phi:270}];
+function renderCalc(){const el=$('#calc');
+  if(!planeVisible()){el.innerHTML='<p class="mut">The calculations appear when the contact is visible: while you build it, or after the reveal.</p>';return}
+  const a=shownAttitude();let h='<p class="mut" style="margin:6px 0">tan α = tan δ × sin β, where β is the angle between the strike of the contact and the strike of the face.</p>';
+  for(const f of FACES){const i=T.faceInfo(a.strike,a.dip,a.dd,f.phi,nsNow());
+    h+=`<div><b>${f.name}</b> (${i.att})<br>`+(i.kind==='flat'?'β = 0°: the face is parallel to strike, so α = 0°.':
+      `β = angle between ${p3(a.strike)} and ${p3(i.trend)} = ${Math.round(i.beta)}°<br>tan α = tan ${Math.round(a.dip)}° × sin ${Math.round(i.beta)}°`+(st.hideVals?'<br>α = your turn':` = ${(Math.tan(T.R(a.dip))*Math.sin(T.R(i.beta))).toFixed(3)}<br>α = ${i.text}${i.kind==='true'?' (true dip)':''}`))+'</div>'}
+  el.innerHTML=h}
+
+/* ---------- 3D ---------- */
+let V=null;
+function init3D(){
+  if(!window.THREE||!THREE.OrbitControls){$('#load3').textContent='3D library did not load; the map still works.';return null}
+  const host=$('#v3'),R3=new THREE.WebGLRenderer({antialias:true,alpha:true});R3.setPixelRatio(Math.min(2,devicePixelRatio||1));R3.localClippingEnabled=true;host.insertBefore(R3.domElement,$('#labs'));
+  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(32,1,1,6000),ctl=new THREE.OrbitControls(cam,R3.domElement);ctl.enableDamping=true;
+  scene.add(new THREE.AmbientLight(0xffffff,.62));const dl=new THREE.DirectionalLight(0xffffff,.5);dl.position.set(-200,400,300);scene.add(dl);
+  const uni={uA:{value:0},uB:{value:0},uC:{value:0},uK:{value:1},uZb:{value:0},uShow:{value:0},uAlpha:{value:1},uBand:{value:30}};
+  const faceMat=new THREE.ShaderMaterial({uniforms:uni,transparent:true,side:THREE.DoubleSide,
+    vertexShader:'varying vec3 vW;varying vec3 vN;void main(){vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}',
+    fragmentShader:'uniform float uA,uB,uC,uK,uZb,uShow,uAlpha,uBand;varying vec3 vW;varying vec3 vN;void main(){float x=vW.x/uK,y=-vW.z/uK,z=vW.y/uK+uZb;float f=z-(uA+uB*x+uC*y);vec3 c=vec3(.80,.84,.88);if(uShow>0.5){c=f>0.0?vec3(.89,.83,.68):vec3(.66,.72,.78);if(abs(f)<uBand)c=vec3(0.0,.447,.698);}vec3 L=normalize(vec3(-.4,.9,.5));float sh=.62+.38*abs(dot(vN,L));gl_FragColor=vec4(c*sh,uAlpha);}'});
+  let G=null,fade=null,first=true;
+  function size(){const w=host.clientWidth,h=host.clientHeight;R3.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+  new ResizeObserver(size).observe(host);size();
+  const labs=$('#labs'),mk=()=>{const e=document.createElement('div');e.className='flab';labs.appendChild(e);return e};
+  const faceLabs=FACES.map(mk),topLab=mk();
+  let anchors=[],leaders=[],topA=null,info=null;
+  function sprite(text,opt={}){const lines=String(text).split('\n'),fs=40,cw=Math.max(...lines.map(l=>l.length))*fs*0.56+36,ch=lines.length*fs*1.2+20;
+    const c2=document.createElement('canvas');c2.width=cw;c2.height=ch;const g=c2.getContext('2d');
+    g.fillStyle=opt.bg||'rgba(255,255,255,.9)';g.strokeStyle=opt.stroke||'#00244E';g.lineWidth=4;g.beginPath();g.roundRect?g.roundRect(2,2,cw-4,ch-4,14):g.rect(2,2,cw-4,ch-4);g.fill();g.stroke();
+    g.fillStyle='#14202e';g.font=`700 ${fs}px Public Sans, sans-serif`;g.textAlign='center';g.textBaseline='middle';lines.forEach((l,i)=>g.fillText(l,cw/2,10+fs*0.6+i*fs*1.2));
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c2),depthTest:!!opt.depth}));const sc=(opt.scale||0.11)*1.9;sp.scale.set(cw*sc,ch*sc,1);sp.renderOrder=20;return sp}
+  function rod(a,b,r,col,opacity=1){const L=a.distanceTo(b);if(L<1e-6)return new THREE.Group();const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,L,8),new THREE.MeshLambertMaterial({color:col,transparent:opacity<1,opacity}));
+    m.position.copy(a.clone().add(b).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize());return m}
+  function dashed(a,b,r,col,seg=4){const g=new THREE.Group(),L=a.distanceTo(b),n=Math.max(2,Math.floor(L/seg));for(let i=0;i<n;i+=2){const t0=i/n,t1=Math.min(1,(i+1)/n);g.add(rod(a.clone().lerp(b,t0),a.clone().lerp(b,t1),r,col))}return g}
+  function build(){
+    if(G){scene.remove(G);G.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(o.material.map)o.material.map.dispose();if(o.material!==faceMat)o.material.dispose()}})}
+    G=new THREE.Group();scene.add(G);
+    const Z0=Z0now(),Dd=T.BLOCK_D,zb=Z0-Dd,k=0.05,Wk=W*k,Hk=H*k,Dk=Dd*k,m3=(x,y,z)=>new THREE.Vector3(x*k,(z-zb)*k,-y*k);
+    const vis=planeVisible(),a=vis?shownAttitude():null,solving=st.phase!=='setup'&&!st.revealed;
+    const pl=st.phase==='setup'?bPlane():(st.c.mode==='build'?T.buildPlane(st.c.plane.strike,st.c.plane.dip,st.c.plane.q,st.c.plane.zB):st.A.pl);
+    Object.assign(uni,{});uni.uA.value=pl.a;uni.uB.value=pl.b;uni.uC.value=pl.c;uni.uK.value=k;uni.uZb.value=zb;
+    // faces: colored and solid when the contact is visible (and not mid-solve); otherwise a pale glass box so the wells show
+    const solid=vis&&!(solving&&st.showPlane);uni.uShow.value=solid?1:0;uni.uAlpha.value=solid?1:0.16;faceMat.depthWrite=solid;
+    const box=new THREE.Mesh(new THREE.BoxGeometry(Wk,Dk,Hk),faceMat);box.position.set(Wk/2,Dk/2,-Hk/2);box.visible=st.faces;G.add(box);
+    const ed=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(Wk,Dk,Hk)),new THREE.LineBasicMaterial({color:0x56606c}));ed.position.copy(box.position);G.add(ed);
+    // the contact as a plane, clipped to the block (faces off, or "show my plane" while solving)
+    const clips=[[1,0,0,0],[-1,0,0,Wk],[0,1,0,0],[0,-1,0,Dk],[0,0,1,Hk],[0,0,-1,0]].map(q=>new THREE.Plane(new THREE.Vector3(q[0],q[1],q[2]),q[3]));
+    const nrm=new THREE.Vector3(-pl.b,1,pl.c).normalize(),ctr=m3(W/2,H/2,T.zAt(pl,W/2,H/2));
+    const pm=new THREE.Mesh(new THREE.PlaneGeometry(900,900),new THREE.MeshLambertMaterial({color:0x0072B2,side:THREE.DoubleSide,clippingPlanes:clips,transparent:true,opacity:solving?0.55:0.9}));
+    pm.position.copy(ctr);pm.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),nrm);const thru=st.showPlane&&st.phase!=='setup';pm.visible=(vis||thru)&&(!st.faces||!solid);G.add(pm);
+    // top face: strike-and-dip symbol at the center when the contact is visible
+    if(vis){const s=new THREE.Vector3(Math.sin(T.R(a.strike)),0,-Math.cos(T.R(a.strike))),d=new THREE.Vector3(Math.sin(T.R(a.dd)),0,-Math.cos(T.R(a.dd))),c0=new THREE.Vector3(Wk/2,Dk+0.4,-Hk/2);
+      G.add(rod(c0.clone().addScaledVector(s,-22),c0.clone().addScaledVector(s,22),0.7,0x111111),rod(c0,c0.clone().addScaledVector(d,11),0.7,0x111111));
+      if(!st.hideVals){const dn=sprite(String(Math.round(a.dip)),{scale:0.09});dn.position.copy(c0.clone().addScaledVector(d,20).setY(Dk+3));G.add(dn)}}
+    // wells
+    const c=st.c,A=st.A,list=st.phase==='setup'?st.b.sites.map(w=>({name:w.name,x:w.x,y:w.y,collar:st.b.Z0,depth:w.depth})):c.pts;
+    const eDone=stepDone('elev'),rDone=stepDone('rank');
+    list.forEach((p,i)=>{const top=m3(p.x,p.y,p.collar),bot=m3(p.x,p.y,p.collar-p.depth);G.add(rod(top,bot,0.6,0x222222));
+      const lb=sprite(p.name,{scale:0.11});lb.position.copy(top.clone().setY(Dk+9));G.add(lb);
+      if(st.phase==='setup'||eDone||st.revealed||st.showPlane){const ball=new THREE.Mesh(new THREE.SphereGeometry(2.2,16,12),new THREE.MeshLambertMaterial({color:0xF0E442}));ball.position.copy(bot);G.add(ball)}
+      if(eDone){const t=(rDone?(i===A.h?'H · ':i===A.l?'L · ':'I · '):'')+fmt(A.elev[i])+' ft';const sp=sprite(t,{scale:0.08,depth:true});sp.position.copy(bot.clone().add(new THREE.Vector3(0,-6,0)));G.add(sp)}});
+    // construction, drawn as each step is passed
+    if(c&&st.phase!=='setup'){const Pt=A.P,zI=Pt[A.m][2],V3=q=>m3(q[0],q[1],q[2]),verm=0xD55E00;
+      if(stepDone('bprime')){const hP=V3(Pt[A.h]),lP=V3(Pt[A.l]);G.add(dashed(hP,lP,0.55,verm));
+        const bp=new THREE.Mesh(new THREE.OctahedronGeometry(2.6),new THREE.MeshLambertMaterial({color:0xF0E442}));bp.position.copy(m3(A.Bp[0],A.Bp[1],zI));G.add(bp);
+        const s1=sprite('B′',{scale:0.09,depth:true});s1.position.copy(bp.position.clone().add(new THREE.Vector3(0,7,0)));G.add(s1);
+        if(!stepDone('strike')){const s2=sprite('this slope is\nan apparent dip',{scale:0.07,depth:true});s2.position.copy(hP.clone().lerp(lP,.5).add(new THREE.Vector3(0,9,0)));G.add(s2)}}
+      if(stepDone('strike')){const u=[Math.sin(T.R(A.strike)),Math.cos(T.R(A.strike))],Mp=Pt[A.m];
+        // the strike line clipped to the block, at the elevation of I
+        let t0=-1e9,t1=1e9;for(const[o,dv,lo,hi]of[[Mp[0],u[0],0,W],[Mp[1],u[1],0,H]]){if(Math.abs(dv)<1e-9)continue;let a1=(lo-o)/dv,a2=(hi-o)/dv;if(a1>a2)[a1,a2]=[a2,a1];t0=Math.max(t0,a1);t1=Math.min(t1,a2)}
+        G.add(rod(m3(Mp[0]+u[0]*t0,Mp[1]+u[1]*t0,zI),m3(Mp[0]+u[0]*t1,Mp[1]+u[1]*t1,zI),0.8,verm));
+        if(!stepDone('dip')){const s3=sprite('strike line:\nhorizontal, at I’s elevation',{scale:0.07,depth:true});s3.position.copy(m3(Mp[0]+u[0]*t1*0.8,Mp[1]+u[1]*t1*0.8,zI).add(new THREE.Vector3(0,10,0)));G.add(s3)}}
+      if(stepDone('dip')&&st.stu.hFrom){const fromH=st.stu.hFrom==='H',Q=fromH?Pt[A.h]:Pt[A.l],F=fromH?A.footH:A.footL;
+        const fP=m3(F[0],F[1],zI),qTop=m3(Q[0],Q[1],zI),qP=V3(Q);
+        G.add(rod(fP,qTop,0.7,verm),dashed(qTop,qP,0.6,verm,3),rod(fP,qP,0.7,0x0072B2));
+        const sh=sprite('h',{scale:0.09,depth:true});sh.position.copy(fP.clone().lerp(qTop,.5).add(new THREE.Vector3(0,6,0)));G.add(sh);
+        const sz=sprite('Δz',{scale:0.09,depth:true});sz.position.copy(qTop.clone().lerp(qP,.5).add(new THREE.Vector3(5,0,0)));G.add(sz);
+        const sd=sprite('dip',{scale:0.09,depth:true});sd.position.copy(fP.clone().lerp(qP,.22).add(new THREE.Vector3(0,-5,0)));G.add(sd)}}
+    // student's plane as a dashed outline after the reveal
+    if(st.revealed&&st.stu.strike!=null){const Mp=A.P[A.m],sp=T.planeFromAtt(Mp[0],Mp[1],Mp[2],st.stu.dip,T.ddFromStrike(st.stu.strike,st.stu.q)),edge=[[0,0],[W,0],[W,H],[0,H],[0,0]];
+      for(let i=0;i<4;i++){const[a0,b0]=[edge[i],edge[i+1]];const pa=m3(a0[0],a0[1],T.zAt(sp,a0[0],a0[1])),pb=m3(b0[0],b0[1],T.zAt(sp,b0[0],b0[1]));G.add(dashed(pa,pb,0.45,0xD55E00,5))}}
+    // face labels outside the block, on leader lines
+    const c0=new THREE.Vector3(Wk/2,Dk*0.45,-Hk/2);
+    anchors=FACES.map(f=>{const n=new THREE.Vector3(Math.sin(T.R(f.phi)),0,-Math.cos(T.R(f.phi))),half=(f.phi%180===0)?Hk/2:Wk/2;return{n,ctr:c0.clone().addScaledVector(n,half),out:c0.clone().addScaledVector(n,half+42).setY(Dk*0.25)}});
+    leaders=anchors.map(q=>{const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([q.ctr,q.out]),new THREE.LineBasicMaterial({color:0x8a94a0}));G.add(l);return l});
+    topA={from:new THREE.Vector3(Wk*0.62,Dk+0.4,-Hk*0.38),to:new THREE.Vector3(Wk*0.95,Dk+38,-Hk*0.05)};
+    const tl=new THREE.Line(new THREE.BufferGeometry().setFromPoints([topA.from,topA.to]),new THREE.LineBasicMaterial({color:0x8a94a0}));G.add(tl);topA.line=tl;
+    info={vis:vis&&st.faces,a};
+    if(first){const t=new THREE.Vector3(Wk/2,Dk*0.45,-Hk/2);ctl.target.copy(t);cam.position.set(t.x-215,t.y+205,t.z+300);ctl.update();first=false}
+  }
+  function place(el,p){const q=p.clone().project(cam),w=host.clientWidth,h=host.clientHeight,hw=el.offsetWidth/2+6,hh=el.offsetHeight/2+6;
+    el.style.left=Math.max(hw,Math.min(w-hw,(q.x+1)/2*w))+'px';el.style.top=Math.max(hh,Math.min(h-hh,(1-q.y)/2*h))+'px'}
+  (function loop(t){
+    if(fade){const kk=Math.min(1,(t-fade.t0)/fade.ms);uni.uAlpha.value=0.16+0.84*kk;if(kk>=1){fade=null;faceMat.depthWrite=true}}
+    ctl.update();R3.render(scene,cam);
+    if(info){const cd=cam.position.clone().sub(ctl.target).setY(0).normalize();
+      FACES.forEach((f,i)=>{const show=info.vis&&anchors[i].n.dot(cd)>0.12;leaders[i].visible=show;const e=faceLabs[i];
+        if(show){const fi=T.faceInfo(info.a.strike,info.a.dip,info.a.dd,f.phi,nsNow());const kind=fi.kind==='true'?'true dip':fi.kind==='apparent'?'apparent dip':'parallel to strike: looks horizontal';
+          e.innerHTML=`<b>${f.name}</b> · ${kind}<br>${st.hideVals&&fi.kind!=='flat'?'? on '+fi.att:fi.text}`;e.style.display='block';place(e,anchors[i].out)}else e.style.display='none'});
+      const tshow=!!info.a;topA.line.visible=tshow;topLab.style.display=tshow?'block':'none';if(tshow){topLab.innerHTML='<b>Top = map view</b><br>strike line + dip tick';place(topLab,topA.to)}}
+    requestAnimationFrame(loop)})(0);
+  return{build,fade:()=>{if(reduced)return;fade={t0:performance.now(),ms:1600};uni.uAlpha.value=0.16;faceMat.depthWrite=false}}
+}
+function update3D(){if(!V)V=init3D();if(V)V.build()}
+function fadeIn(){if(V){V.build();V.fade()}}
+
+/* ---------- controls ---------- */
+$('#mode').onclick=e=>{const b=e.target.closest('button');if(!b)return;b.dataset.m==='build'?startBuild():startMystery(randSeed())};
+$('#new').onclick=()=>st.mode==='build'?startBuild():startMystery(randSeed());
+$('#open').onclick=()=>{const s=T.parseMystery($('#codein').value);if(s==null){setStatus('Codes look like TPD-M4821.');return}startMystery(s)};
+$('#codein').addEventListener('keydown',e=>{if(e.key==='Enter')$('#open').click()});
+$('#tf').onclick=()=>{st.faces=!st.faces;render()};
+$('#tp').onclick=()=>{st.showPlane=!st.showPlane;render()};
+$('#hidev').onchange=e=>{st.hideVals=e.target.checked;update3D();renderCalc()};
+new ResizeObserver(()=>drawMap()).observe($('#mapbox'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>drawMap());
+new MutationObserver(()=>drawMap()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+const q=new URLSearchParams(location.search).get('case'),qs=q&&T.parseMystery(q);
+startMystery(qs!=null?qs:randSeed());
+})();
+
+</script>
+</body>
+</html>
